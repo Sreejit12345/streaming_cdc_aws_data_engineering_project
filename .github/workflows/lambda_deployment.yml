@@ -1,0 +1,40 @@
+# https://docs.aws.amazon.com/lambda/latest/dg/deploying-github-actions.html
+# https://builder.aws.com/content/31IiUllDFRdk6KsqIWKvySxPIVw/simplify-aws-lambda-deployments-using-github-actions
+
+# Deploys lambda code, note before this infra must be present or else this fails
+
+name: Deploy AWS Lambda
+
+on:
+  push:
+    branches: 
+      - main
+
+    paths:
+      - 'src/producer' #only gets triggered, if any file is changed inside src/producer folder.
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for OIDC authentication
+      contents: read  # Required to check out the repository
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::468094684048:role/cicd-iam
+          aws-region: us-east-1
+     
+      - name: Build lambda code
+        run: |
+            mkdir lambda_pkg
+            mv ./src/producer/producer.py lambda_pkg
+            pip install -r ./src/producer/requirements.txt -t lambda_pkg
+
+      - name: Deploy Lambda Function
+        uses: aws-actions/aws-lambda-deploy@v1
+        with:
+          function-name: produce_events
+          code-artifacts-dir: ./lambda_pkg
