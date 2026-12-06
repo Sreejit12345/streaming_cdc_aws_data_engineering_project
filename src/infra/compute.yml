@@ -1,0 +1,54 @@
+Resources:
+  RdsInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBName: ecommerce
+      DBInstanceIdentifier: ecommerce
+      EnableIAMDatabaseAuthentication: true
+      Engine: mysql
+      EngineVersion: 8.4.8
+      MasterUsername: root
+      ManageMasterUserPassword: true
+      DBInstanceClass: db.t3.micro
+      VPCSecurityGroups:
+        - !ImportValue rds-sg
+      DBSubnetGroupName: !ImportValue rds-subnet-group
+      AllocatedStorage: 20
+      DBParameterGroupName: !Ref RDSParamaterGroup
+
+
+  RDSParamaterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: mysql8.4
+      Description: To enable debezium
+      DBParameterGroupName: debezium
+      Parameters:
+        binlog_format: row
+    
+    
+  MyLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      Role: !ImportValue iam-role-lambda
+      FunctionName: produce_events
+      VpcConfig:
+        SecurityGroupIds:
+           - !ImportValue lambda-sg
+        SubnetIds:
+           - !ImportValue subnet1
+           - !ImportValue subnet2
+      Runtime: python3.14
+      Code: 
+        ZipFile: | 
+                    print("hello world!")
+      Handler: producer.lambda_handler
+      Environment:
+        Variables:
+          secretArn: !GetAtt RdsInstance.MasterUserSecret.SecretArn
+          userName:  root
+      Timeout: 900
+         
+ 
+      
+

@@ -1,0 +1,152 @@
+Resources:
+    SreejitVPC:
+        Type: AWS::EC2::VPC
+        Properties:
+            EnableDnsSupport: True
+            EnableDnsHostnames: True
+            CidrBlock: 10.0.0.0/20
+      
+    MyPVTSubnet1:
+      Type:  AWS::EC2::Subnet
+      Properties:
+          VpcId: !Ref SreejitVPC
+          CidrBlock: 10.0.0.0/24
+          AvailabilityZoneId: use1-az2
+        
+    MyPVTSubnet2:
+      Type:  AWS::EC2::Subnet
+      Properties:
+          VpcId: !Ref SreejitVPC
+          CidrBlock: 10.0.1.0/24
+          AvailabilityZoneId: use1-az1
+    
+    RdsSG:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+          GroupDescription: To allow connection into mysql
+          GroupName: sgrds
+          VpcId: !Ref SreejitVPC
+          SecurityGroupIngress:
+            - SourceSecurityGroupId: !Ref LambdaSG
+              IpProtocol: tcp
+              FromPort: 3306
+              ToPort: 3306
+              
+    LambdaSG:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+          GroupDescription: lambda security group
+          GroupName: sglambda
+          VpcId: !Ref SreejitVPC
+    
+    VPCendpointSG:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+          GroupDescription: vpc endpoint security group
+          GroupName: sgvpcendpoint
+          VpcId: !Ref SreejitVPC
+          SecurityGroupIngress:
+            - SourceSecurityGroupId: !Ref LambdaSG
+              IpProtocol: tcp
+              FromPort: 443
+              ToPort: 443 #443 is standard https port which ENI use
+          
+
+    IAMROLELambda:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument:    # This defines who can assume this role, in this case lambda can assume this role
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: 
+                  - "lambda.amazonaws.com"
+              Action: 
+                - "sts:AssumeRole"
+        ManagedPolicyArns: 
+        - "arn:aws:iam::aws:policy/AmazonS3FullAccess"
+        - "arn:aws:iam::aws:policy/AWSLambda_FullAccess"
+        - "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        - "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"  #if lambda is deployed in pvt subnet we need this role
+        - "arn:aws:iam::aws:policy/SecretsManagerReadWrite" # secret manager policy
+
+        Policies:
+            - PolicyName: rdsconnect
+              PolicyDocument:
+                Version: 2012-10-17
+                Statement:
+                    - Sid: rdsconnect
+                      Effect: Allow
+                      Action:
+                        - 'rds-db:connect'
+                      Resource: '*'
+                      
+    MySubnetGroup:
+      Type: AWS::RDS::DBSubnetGroup
+      Properties: 
+        SubnetIds : 
+          - !Ref MyPVTSubnet1
+          - !Ref MyPVTSubnet2
+        DBSubnetGroupDescription: My rds subnets
+    
+    VpcEndpointSecretManager:
+      Type: AWS::EC2::VPCEndpoint
+      Properties:
+          VpcId: !Ref SreejitVPC
+          SecurityGroupIds:
+            - !GetAtt VPCendpointSG.Id
+
+          VpcEndpointType: Interface
+          ServiceName: com.amazonaws.us-east-1.secretsmanager
+          SubnetIds:
+              - !GetAtt MyPVTSubnet1.SubnetId
+              - !GetAtt MyPVTSubnet2.SubnetId
+          PrivateDnsEnabled: true
+
+    
+Outputs:
+  RdsSG:
+    Description: rds sg
+    Value: !GetAtt RdsSG.Id
+    Export: 
+      Name: rds-sg
+
+  rdgsubnetgroup:
+    Description: rds subnet groups
+    Value: !Ref MySubnetGroup
+    Export: 
+      Name: rds-subnet-group
+
+  LambdaSG:
+    Description: lambda sg
+    Value: !GetAtt LambdaSG.Id
+    Export: 
+      Name: lambda-sg
+
+  EnISG:
+    Description: eni sg
+    Value: !GetAtt VPCendpointSG.Id
+    Export: 
+      Name: eni-sg
+
+
+  imarolelambda:
+    Description: lambda iam role
+    Value: !GetAtt IAMROLELambda.Arn
+    Export: 
+      Name: iam-role-lambda
+  
+  subnetId1:
+    Description: subnet1
+    Value: !Ref MyPVTSubnet1
+    Export: 
+      Name: subnet1
+  
+  subnetId2:
+    Description: subnet2
+    Value: !Ref MyPVTSubnet2
+    Export: 
+      Name: subnet2
+  
+
