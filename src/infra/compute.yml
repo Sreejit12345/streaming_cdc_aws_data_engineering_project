@@ -47,6 +47,7 @@ Resources:
         Variables:
           secretArn: !GetAtt RdsInstance.MasterUserSecret.SecretArn
           userName:  root
+          host: !GetAtt RdsInstance.Endpoint.Address
       Timeout: 900
          
  
