@@ -37,9 +37,9 @@ jobs:
                 capabilities: CAPABILITY_NAMED_IAM
             
 
-            - name: Deploy storage stack to AWS
+            - name: Deploy compute stack to AWS
               uses: aws-actions/aws-cloudformation-github-deploy@v2.0.0
               with:
-                name: storage-stack-${{ github.ref_name }}
+                name: compute-stack-${{ github.ref_name }}
                 template: ./src/infra/compute_stack.yml
    

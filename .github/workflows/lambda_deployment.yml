@@ -1,6 +1,3 @@
-# https://docs.aws.amazon.com/lambda/latest/dg/deploying-github-actions.html
-# https://builder.aws.com/content/31IiUllDFRdk6KsqIWKvySxPIVw/simplify-aws-lambda-deployments-using-github-actions
-
 # Deploys lambda code, note before this infra must be present or else this fails.
 # This is run as soon as infra_deployment completes.
 
@@ -31,11 +28,11 @@ jobs:
       - name: Build lambda code
         run: |
             mkdir lambda_pkg
-            mv ./src/producer/producer.py lambda_pkg
+            cp ./src/producer/producer.py lambda_pkg
             pip install -r ./src/producer/requirements.txt -t lambda_pkg
+            cd lambda_pkg
+            zip -r deployment_lambda.zip .
 
       - name: Deploy Lambda Function
-        uses: aws-actions/aws-lambda-deploy@v1
-        with:
-          function-name: produce_events
-          code-artifacts-dir: ./lambda_pkg
+        run: |
+            aws lambda update-function-code --function-name produce_events --zip-file ./deployment_lambda.zip
