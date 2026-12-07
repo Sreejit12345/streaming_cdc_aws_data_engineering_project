@@ -35,4 +35,4 @@ jobs:
 
       - name: Deploy Lambda Function
         run: |
-            aws lambda update-function-code --function-name produce_events --zip-file ./deployment_lambda.zip
+            aws lambda update-function-code --function-name produce_events --zip-file fileb://lambda_pkg/deployment_lambda.zip
