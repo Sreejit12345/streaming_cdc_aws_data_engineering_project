@@ -18,4 +18,4 @@ output_file = os.getenv("GITHUB_OUTPUT")
 
 if output_file:
   with open(output_file, "a") as f:
-    f.write(f"bootstrap-servers={bootstrap_server}")
+    f.write(f"bootstrap-servers={bootstrap_server}\n")
