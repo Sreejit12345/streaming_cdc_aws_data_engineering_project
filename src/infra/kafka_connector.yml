@@ -11,6 +11,15 @@ Parameters:
 
 
 Resources:
+    KafkaWorkerConfiguration:
+        Type: AWS::KafkaConnect::WorkerConfiguration
+        Properties:
+            Name: !Sub '${AWS::StackName}-worker-config'
+            PropertiesFileContent: !Base64 |
+              config.providers=secretsmanager
+              config.providers.secretsmanager.class=com.amazonaws.kafka.config.providers.SecretsManagerConfigProvider
+              config.providers.secretsmanager.param.region=us-east-1
+
     KafkaConnectorStack:
         Type: AWS::KafkaConnect::Connector
         Properties:
@@ -20,9 +29,6 @@ Resources:
                 WorkerCount: 1
             ConnectorConfiguration: 
               {
-              "config.providers" : "secretsmanager",
-              "config.providers.secretsmanager.class" : "com.amazonaws.kafka.config.providers.SecretsManagerConfigProvider",
-              "config.providers.secretsmanager.param.region" : "us-east-1",
               "connector.class": "io.debezium.connector.mysql.MySqlConnector",
               "schema.history.internal.consumer.sasl.client.callback.handler.class": "software.amazon.msk.auth.iam.IAMClientCallbackHandler",
               "database.user": "root",
@@ -37,8 +43,8 @@ Resources:
               "schema.history.internal.kafka.topic": "dbhistory.sreejit",
               "schema.history.internal.producer.security.protocol": "SASL_SSL",
               "database.hostname": !ImportValue dbhostname,
-              "database.password": !Sub ['${!secretsmanager:${SecretArn}:password}', { SecretArn: !ImportValue dbsecretarn }], # dbsecretarn is the secret name in secret manager
-              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn
+              "database.password": !Sub ['${!secretsmanager:${SecretName}:password}', { SecretName: !Select [6, !Split [":", !ImportValue dbsecretarn]] }],
+              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn and extract the name by splitting
               "schema.history.internal.producer.sasl.jaas.config": "software.amazon.msk.auth.iam.IAMLoginModule required;",
               "schema.history.internal.consumer.sasl.mechanism": "AWS_MSK_IAM",
               "table.include.list": "ecommerce.orders",
@@ -68,10 +74,13 @@ Resources:
                   CustomPluginArn: !ImportValue plugin-arn
                   Revision: !Ref PluginRevision
             ServiceExecutionRoleArn: !ImportValue iam-role-mskconnect
+            WorkerConfiguration:
+              WorkerConfigurationArn: !GetAtt KafkaWorkerConfiguration.WorkerConfigurationArn
+              Revision: !GetAtt KafkaWorkerConfiguration.Revision
             LogDelivery:
               WorkerLogDelivery:
                 S3:
-                  Bucket: !Select [5, !Split [":", !ImportValue s3BucketDebezium]]
+                  Bucket: !Select [5, !Split [":", !ImportValue s3BucketDebezium]] #extract bucket name from arn
                   Enabled: true
                   Prefix: "/debeziumcdclogs"
         
