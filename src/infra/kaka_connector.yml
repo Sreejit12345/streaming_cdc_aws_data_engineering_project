@@ -1,0 +1,72 @@
+Parameters:
+    
+  BootstrapServers:
+    Description: bootstrap servers
+    Type: String
+
+
+Resources:
+    KafkaConnectorStack:
+        Type: AWS::KafkaConnect::Connector
+        Properties:
+            Capacity: 
+              ProvisionedCapacity:
+                McuCount: 1
+                WorkerCount: 1
+            ConnectorConfiguration: 
+              {
+              "config.providers" : "secretsmanager",
+              "config.providers.secretsmanager.class" : "com.amazonaws.kafka.config.providers.SecretsManagerConfigProvider",
+              "config.providers.secretsmanager.param.region" : "us-east-1",
+              "connector.class": "io.debezium.connector.mysql.MySqlConnector",
+              "schema.history.internal.consumer.sasl.client.callback.handler.class": "software.amazon.msk.auth.iam.IAMClientCallbackHandler",
+              "database.user": "root",
+              "database.server.id": "123456", #random unique number
+              "schema.history.internal.producer.sasl.client.callback.handler.class": "software.amazon.msk.auth.iam.IAMClientCallbackHandler",
+              "tasks.max": "1",
+              "schema.history.internal.consumer.sasl.jaas.config": "software.amazon.msk.auth.iam.IAMLoginModule required;",
+              "schema.history.internal.kafka.bootstrap.servers": !Ref BootstrapServers,
+              "database.port": "3306",
+              "include.schema.changes": "true",
+              "topic.prefix": "cdc",
+              "schema.history.internal.kafka.topic": "dbhistory.sreejit",
+              "schema.history.internal.producer.security.protocol": "SASL_SSL",
+              "database.hostname": !ImportValue dbhostname,
+              "database.password": !Sub ['${!secretsmanager:${SecretArn}:password}', { SecretArn: !ImportValue dbsecretarn }], # dbsecretarn is the secret name in secret manager
+              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn
+              "schema.history.internal.producer.sasl.jaas.config": "software.amazon.msk.auth.iam.IAMLoginModule required;",
+              "schema.history.internal.consumer.sasl.mechanism": "AWS_MSK_IAM",
+              "table.include.list": "ecommerce.orders",
+              "database.include.list": "ecommerce",
+              "snapshot.mode": "initial",
+              "schema.history.internal.producer.sasl.mechanism": "AWS_MSK_IAM",
+              "schema.history.internal.consumer.security.protocol": "SASL_SSL"
+            }
+            ConnectorName: debezium-mysql
+            KafkaConnectVersion: 3.9.x
+            KafkaCluster: 
+              ApacheKafkaCluster:
+                BootstrapServers: !Ref BootstrapServers
+                Vpc:
+                  Subnets:
+                    - !ImportValue  subnet1
+                    - !ImportValue  subnet2
+                  SecurityGroups:
+                    - !ImportValue kafka-connect-sg
+            
+            KafkaClusterClientAuthentication: 
+              AuthenticationType: IAM
+            KafkaClusterEncryptionInTransit: 
+              EncryptionType: TLS
+            Plugins: 
+              - CustomPlugin:
+                  CustomPluginArn: !ImportValue plugin-arn
+                  Revision: !ImportValue plugin-revision
+            ServiceExecutionRoleArn: !ImportValue iam-role-mskconnect
+            LogDelivery:
+              WorkerLogDelivery:
+                S3:
+                  Bucket: !ImportValue s3BucketDebezium
+                  Enabled: true
+                  Prefix: "/debeziumcdclogs"
+        

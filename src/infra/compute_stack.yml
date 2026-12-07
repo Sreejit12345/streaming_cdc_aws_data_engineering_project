@@ -61,3 +61,15 @@ Outputs:
     Value: !Ref S3BucketDebezium
     Export: 
       Name: s3BucketDebezium
+  
+  DbHostName:
+    Description: host name
+    Value: !GetAtt RdsInstance.Endpoint.Address
+    Export: 
+      Name: dbhostname
+  
+  DBSecretArn:
+    Description: secret arn of rds
+    Value: !GetAtt RdsInstance.MasterUserSecret.SecretArn
+    Export: 
+      Name: dbsecretarn

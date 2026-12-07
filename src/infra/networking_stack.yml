@@ -31,6 +31,11 @@ Resources:
               IpProtocol: tcp
               FromPort: 3306
               ToPort: 3306
+
+            - SourceSecurityGroupId: !Ref KafkaConnectSG #kafka connect SG needs inbound access to rds to read binLOg.
+              IpProtocol: tcp
+              FromPort: 3306
+              ToPort: 3306
               
     LambdaSG:
       Type: AWS::EC2::SecurityGroup
@@ -57,7 +62,20 @@ Resources:
           GroupDescription: kafka security group
           GroupName: sgkafka
           VpcId: !Ref SreejitVPC
+          SecurityGroupIngress:
+            - SourceSecurityGroupId: !Ref KafkaConnectSG #kafka connect SG needs inbound access to kafka
+              IpProtocol: tcp
+              FromPort: 9098 # We use IAM auth so we use port 9098
+              ToPort: 9098
     
+    KafkaConnectSG:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+          GroupDescription: kafka security group
+          GroupName: sgkafkaconnect
+          VpcId: !Ref SreejitVPC
+    
+
     IAMROLELambda:
       Type: AWS::IAM::Role
       Properties:
@@ -122,7 +140,9 @@ Resources:
                   - "kafkaconnect.amazonaws.com"
               Action: 
                 - "sts:AssumeRole"
-            
+        ManagedPolicyArns:
+         - "arn:aws:iam::aws:policy/SecretsManagerReadWrite" # secret manager policy to retrive pwd
+        
         Policies:
             - PolicyName: rdsconnect
               PolicyDocument:
@@ -179,6 +199,12 @@ Outputs:
     Value: !GetAtt KafkaSG.Id
     Export: 
       Name: kafka-sg
+  
+  kafkaconnectsg:
+    Description: kafka connect sg
+    Value: !GetAtt KafkaConnectSG.Id
+    Export: 
+      Name: kafka-connect-sg
 
   imarolelambda:
     Description: lambda iam role

@@ -30,4 +30,24 @@ Resources:
       Location: 
         S3Location:
           BucketArn: !ImportValue s3BucketDebezium
-          FileKey: debezium/debezium-mysql-plugin.zip
+          FileKey: debezium/msk-combined-plugin.zip
+  
+
+Outputs:
+  KAfkaArn:
+    Description: arn of msk kafka cluster
+    Value: !GetAtt KafkaMSKSreejit.Arn
+    Export: 
+      Name: kafka-arn
+
+  pluginArn:
+    Description: arn of plugin
+    Value: !GetAtt KafkaConnectPlugin.CustomPluginArn
+    Export: 
+      Name: plugin-arn
+  
+  pluginRevision:
+    Description: revision of plugin
+    Value: !GetAtt KafkaConnectPlugin.Revision
+    Export: 
+      Name: plugin-revision
