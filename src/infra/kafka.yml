@@ -46,9 +46,3 @@ Outputs:
     Value: !GetAtt KafkaConnectPlugin.CustomPluginArn
     Export: 
       Name: plugin-arn
-  
-  pluginRevision:
-    Description: revision of plugin
-    Value: !GetAtt KafkaConnectPlugin.Revision
-    Export: 
-      Name: plugin-revision

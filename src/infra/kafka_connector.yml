@@ -3,6 +3,11 @@ Parameters:
   BootstrapServers:
     Description: bootstrap servers
     Type: String
+  PluginRevision:
+    Description: revision of the MSK Connect custom plugin
+    Type: Number
+    Default: 1
+    MinValue: 1
 
 
 Resources:
@@ -61,7 +66,7 @@ Resources:
             Plugins: 
               - CustomPlugin:
                   CustomPluginArn: !ImportValue plugin-arn
-                  Revision: !ImportValue plugin-revision
+                  Revision: !Ref PluginRevision
             ServiceExecutionRoleArn: !ImportValue iam-role-mskconnect
             LogDelivery:
               WorkerLogDelivery:
