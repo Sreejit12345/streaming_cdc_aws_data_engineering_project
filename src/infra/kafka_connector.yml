@@ -71,7 +71,7 @@ Resources:
             LogDelivery:
               WorkerLogDelivery:
                 S3:
-                  Bucket: !ImportValue s3BucketDebezium
+                  Bucket: !Select [5, !Split [":", !ImportValue s3BucketDebezium]]
                   Enabled: true
                   Prefix: "/debeziumcdclogs"
         
