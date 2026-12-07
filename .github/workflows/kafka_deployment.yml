@@ -1,0 +1,30 @@
+
+name: Deploy Kafka and Kafka Connect
+
+on:
+  workflow_run:
+    workflows: ["Deploy AWS Lambda"]
+    types:
+      - completed
+
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # Required for OIDC authentication
+      contents: read  # Required to check out the repository
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::468094684048:role/cicd-iam
+          aws-region: us-east-1
+
+      - name: Upload debezium jar to s3
+        run: |
+            aws s3 cp ./src/jars/debezium-mysql-plugin.zip s3://debezium-connector123mysql/debezium/debezium-mysql-plugin.zip
+    
+     

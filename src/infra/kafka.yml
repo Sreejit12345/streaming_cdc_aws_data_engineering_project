@@ -1,0 +1,33 @@
+Resources:
+
+  KafkaMSKSreejit:
+    Type: AWS::MSK::Cluster
+    Properties:
+        BrokerNodeGroupInfo: 
+          ClientSubnets:
+              - !ImportValue  subnet1
+              - !ImportValue  subnet2
+          ConnectivityInfo:
+            PublicAccess:
+              Type: DISABLED  
+          InstanceType: kafka.t3.small
+          SecurityGroups:
+              - !ImportValue kafka-sg
+        ClientAuthentication:
+          Sasl:
+            Iam:
+              Enabled: true
+        KafkaVersion: 3.9.x
+        NumberOfBrokerNodes: 1
+        ClusterName: kafkaclusterdebezium
+
+
+  KafkaConnectPlugin:
+    Type: AWS::KafkaConnect::CustomPlugin
+    Properties:
+      Name: debezium
+      ContentType: ZIP
+      Location: 
+        S3Location:
+          BucketArn: !ImportValue s3BucketDebezium
+          FileKey: debezium/debezium-mysql-plugin.zip

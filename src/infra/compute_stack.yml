@@ -49,7 +49,15 @@ Resources:
           userName:  root
           host: !GetAtt RdsInstance.Endpoint.Address
       Timeout: 900
-         
- 
-      
 
+  S3BucketDebezium:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: debezium-connector123mysql
+  
+Outputs:
+  DebeziumBucket:
+    Description: s3 bucket for debezium
+    Value: !Ref S3BucketDebezium
+    Export: 
+      Name: s3BucketDebezium
