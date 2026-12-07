@@ -16,6 +16,8 @@ Resources:
         Properties:
             Name: !Sub '${AWS::StackName}-worker-config'
             PropertiesFileContent: !Base64 |
+              key.converter=org.apache.kafka.connect.json.JsonConverter
+              value.converter=org.apache.kafka.connect.json.JsonConverter
               config.providers=secretsmanager
               config.providers.secretsmanager.class=com.amazonaws.kafka.config.providers.SecretsManagerConfigProvider
               config.providers.secretsmanager.param.region=us-east-1
