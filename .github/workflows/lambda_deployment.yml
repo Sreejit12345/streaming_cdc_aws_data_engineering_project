@@ -1,17 +1,23 @@
 # https://docs.aws.amazon.com/lambda/latest/dg/deploying-github-actions.html
 # https://builder.aws.com/content/31IiUllDFRdk6KsqIWKvySxPIVw/simplify-aws-lambda-deployments-using-github-actions
 
-# Deploys lambda code, note before this infra must be present or else this fails
+# Deploys lambda code, note before this infra must be present or else this fails.
+
+# Also this deploys only when any change is made to the src/producer folder
 
 name: Deploy AWS Lambda
 
 on:
+  workflow_run:
+    workflows: ["infra_deployment"]
+    types:
+      - completed
   push:
     branches: 
       - main
-
     paths:
-      - 'src/producer' #only gets triggered, if any file is changed inside src/producer folder.
+      - 'src/producer/**' 
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
