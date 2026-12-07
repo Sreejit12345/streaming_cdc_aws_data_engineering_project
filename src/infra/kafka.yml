@@ -18,7 +18,7 @@ Resources:
             Iam:
               Enabled: true
         KafkaVersion: 3.9.x
-        NumberOfBrokerNodes: 1
+        NumberOfBrokerNodes: 2
         ClusterName: kafkaclusterdebezium
 
 

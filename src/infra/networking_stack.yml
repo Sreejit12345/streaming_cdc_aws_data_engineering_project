@@ -55,6 +55,11 @@ Resources:
               IpProtocol: tcp
               FromPort: 443
               ToPort: 443 #443 is standard https port which ENI use
+            
+            - SourceSecurityGroupId: !Ref KafkaConnectSG
+              IpProtocol: tcp
+              FromPort: 443
+              ToPort: 443 #443 is standard https port which ENI use
     
     KafkaSG:
       Type: AWS::EC2::SecurityGroup
