@@ -2,8 +2,8 @@
 # https://builder.aws.com/content/31IiUllDFRdk6KsqIWKvySxPIVw/simplify-aws-lambda-deployments-using-github-actions
 
 # Deploys lambda code, note before this infra must be present or else this fails.
+# This is run as soon as infra_deployment completes.
 
-# Also this deploys only when any change is made to the src/producer folder
 
 name: Deploy AWS Lambda
 
@@ -12,11 +12,6 @@ on:
     workflows: ["infra_deployment"]
     types:
       - completed
-  push:
-    branches: 
-      - main
-    paths:
-      - 'src/producer/**' 
 
 jobs:
   deploy:

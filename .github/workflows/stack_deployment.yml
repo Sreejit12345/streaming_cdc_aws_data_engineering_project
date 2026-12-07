@@ -33,7 +33,7 @@ jobs:
               uses: aws-actions/aws-cloudformation-github-deploy@v2.0.0
               with:
                 name: network-stack-${{ github.ref_name }}
-                template: ./src/stacks/networking_stack.yml
+                template: ./src/infra/networking_stack.yml
                 capabilities: CAPABILITY_NAMED_IAM
             
 
@@ -41,5 +41,5 @@ jobs:
               uses: aws-actions/aws-cloudformation-github-deploy@v2.0.0
               with:
                 name: storage-stack-${{ github.ref_name }}
-                template: ./src/stacks/compute_stack.yml
+                template: ./src/infra/compute_stack.yml
    
