@@ -58,7 +58,7 @@ Resources:
 Outputs:
   DebeziumBucket:
     Description: s3 bucket for debezium
-    Value: !Ref S3BucketDebezium
+    Value: !GetAtt S3BucketDebezium.Arn
     Export: 
       Name: s3BucketDebezium
   
