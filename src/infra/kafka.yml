@@ -32,6 +32,7 @@ Resources:
           BucketArn: !ImportValue s3BucketDebezium
           FileKey: debezium/msk-combined-plugin.zip
   
+  
 
 Outputs:
   KAfkaArn:
