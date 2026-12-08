@@ -9,7 +9,7 @@ Parameters:
     Default: 1
     MinValue: 1
 
-
+# https://www.confluent.io/blog/kafka-connect-deep-dive-converters-serialization-explained/
 Resources:
     KafkaWorkerConfiguration:
         Type: AWS::KafkaConnect::WorkerConfiguration
