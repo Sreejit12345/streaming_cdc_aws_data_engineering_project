@@ -20,6 +20,30 @@ Resources:
         KafkaVersion: 3.9.x
         NumberOfBrokerNodes: 2
         ClusterName: kafkaclusterdebezium
+        ConfigurationInfo:
+          Revision: !GetAtt MskConfiguration.LatestRevision.Revision
+          Arn: !GetAtt MskConfiguration.Arn
+
+  MskConfiguration:
+    Type: "AWS::MSK::Configuration"
+    Properties:
+      Description: Configuation debezium mysql
+      Name: config1
+      KafkaVersionsList: [3.9.x]
+      ServerProperties: |
+        auto.create.topics.enable=true
+        default.replication.factor=2
+        min.insync.replicas=1
+        num.io.threads=8
+        num.network.threads=5
+        num.partitions=2
+        num.replica.fetchers=2
+        replica.lag.time.max.ms=30000
+        socket.receive.buffer.bytes=102400
+        socket.request.max.bytes=104857600
+        socket.send.buffer.bytes=102400
+        unclean.leader.election.enable=false
+        allow.everyone.if.no.acl.found=false
 
 
   KafkaConnectPlugin:

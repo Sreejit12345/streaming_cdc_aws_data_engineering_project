@@ -21,7 +21,6 @@ Resources:
               config.providers=secretsmanager
               config.providers.secretsmanager.class=com.amazonaws.kafka.config.providers.SecretsManagerConfigProvider
               config.providers.secretsmanager.param.region=us-east-1
-              auto.create.topics.enable=true
 
     KafkaConnectorStack:
         Type: AWS::KafkaConnect::Connector
