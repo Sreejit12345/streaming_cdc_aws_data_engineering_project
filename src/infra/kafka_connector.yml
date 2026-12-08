@@ -45,8 +45,25 @@ Resources:
               "schema.history.internal.kafka.topic": "dbhistory.sreejit",
               "schema.history.internal.producer.security.protocol": "SASL_SSL",
               "database.hostname": !ImportValue dbhostname,
-              "database.password": !Sub ['${!secretsmanager:${SecretName}:password}', { SecretName: !Select [6, !Split [":", !ImportValue dbsecretarn]] }],
-              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn and extract the name by splitting
+              "database.password": !Sub [
+                '${!secretsmanager:${SecretName}:password}',
+                {
+                  SecretName: !Join [
+                    '-',
+                    [
+                      !Select [0, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
+                      !Select [1, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
+                      !Select [2, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
+                      !Select [3, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
+                      !Select [4, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
+                      !Select [5, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]]
+                    ]
+                  ]
+                }
+              ],
+              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn and extract the name by splitting.
+              # From ARN like `rds!db-c18d7365-a923-4a05-822a-db0b2dce0a2e-XXDPs5` we need to only keep `rds!db-c18d7365-a923-4a05-822a-db0b2dce0a2e`
+              
               "schema.history.internal.producer.sasl.jaas.config": "software.amazon.msk.auth.iam.IAMLoginModule required;",
               "schema.history.internal.consumer.sasl.mechanism": "AWS_MSK_IAM",
               "table.include.list": "ecommerce.orders",
