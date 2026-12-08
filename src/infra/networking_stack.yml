@@ -60,6 +60,20 @@ Resources:
               IpProtocol: tcp
               FromPort: 443
               ToPort: 443 #443 is standard https port which ENI use
+      
+    VpcEndpointS3:
+      Type: AWS::EC2::VPCEndpoint
+      Properties:
+        VpcId: !Ref SreejitVPC
+        VpcEndpointType: Interface
+        ServiceName: com.amazonaws.us-east-1.s3
+        SubnetIds:
+          - !Ref MyPVTSubnet1
+          - !Ref MyPVTSubnet2
+        SecurityGroupIds:
+          - !GetAtt VPCendpointSG.Id
+        PrivateDnsEnabled: true
+        
     
     KafkaSG:
       Type: AWS::EC2::SecurityGroup
