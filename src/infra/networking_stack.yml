@@ -101,6 +101,7 @@ Resources:
               FromPort: 9098 # We use IAM auth so we use port 9098
               ToPort: 9098
     
+    
     KafkaConnectSG:
       Type: AWS::EC2::SecurityGroup
       Properties:
