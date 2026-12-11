@@ -89,6 +89,7 @@ Resources:
             - !GetAtt MyRoute.RouteTableId
 
           
+          
     KafkaSG:
       Type: AWS::EC2::SecurityGroup
       Properties:
