@@ -55,6 +55,21 @@ Resources:
     Properties:
       BucketName: debezium-connector123mysql
   
+  S3BucketData:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: cdcdatalake1234
+  
+  MyGlueDatabase:
+    Type: AWS::Glue::Database
+    Properties:
+      DatabaseInput: 
+        Description: Database for storing data
+        Name: cdc
+        LocationUri: !Sub "s3://${S3BucketData}/warehouse/"
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: cdc
+  
 Outputs:
   DebeziumBucket:
     Description: s3 bucket for debezium

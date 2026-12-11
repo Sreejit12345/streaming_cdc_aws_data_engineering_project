@@ -134,6 +134,11 @@ Resources:
               IpProtocol: tcp
               FromPort: 9098 # We use IAM auth so we use port 9098
               ToPort: 9098
+            
+            - SourceSecurityGroupId: !Ref EMRServerlessSG #EMR Serverless needs inbound access to kafka
+              IpProtocol: tcp
+              FromPort: 9098 # We use IAM auth so we use port 9098
+              ToPort: 9098
     
     
     KafkaConnectSG:
@@ -141,6 +146,13 @@ Resources:
       Properties:
           GroupDescription: kafka security group
           GroupName: sgkafkaconnect
+          VpcId: !Ref SreejitVPC
+    
+    EMRServerlessSG:
+      Type: AWS::EC2::SecurityGroup
+      Properties:
+          GroupDescription: emr serverless security group
+          GroupName: sgemrserverless
           VpcId: !Ref SreejitVPC
     
 
@@ -223,7 +235,34 @@ Resources:
                         - 'logs:CreateLogStream'
                         - 'logs:PutLogEvents'
                       Resource: '*'
-    
+
+    EmRServerlessIAMRole:
+      Type: AWS::IAM::Role
+      Properties:
+        AssumeRolePolicyDocument: 
+          Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: 
+                  - "emr-serverless.amazonaws.com"
+              Action: 
+                - "sts:AssumeRole"
+        ManagedPolicyArns:
+         - "arn:aws:iam::aws:policy/AmazonS3FullAccess" # S3Access
+         - "arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole" #flor glue catalog access
+         
+        Policies:
+          - PolicyName: kafkaaccess
+            PolicyDocument:
+                Version: 2012-10-17
+                Statement:
+                    - Sid: s3connect
+                      Effect: Allow
+                      Action:
+                        - 'kafka-cluster:*'
+                      Resource: '*'
+
 
 Outputs:
   RdsSG:
