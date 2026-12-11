@@ -5,7 +5,7 @@ Resources:
             EnableDnsSupport: True
             EnableDnsHostnames: True
             CidrBlock: 10.0.0.0/20
-      
+            
     MyPVTSubnet1:
       Type:  AWS::EC2::Subnet
       Properties:
@@ -19,11 +19,50 @@ Resources:
           VpcId: !Ref SreejitVPC
           CidrBlock: 10.0.1.0/24
           AvailabilityZoneId: use1-az1
+    
+    MyPubSubnet3:
+      Type:  AWS::EC2::Subnet
+      Properties:
+          VpcId: !Ref SreejitVPC
+          CidrBlock: 10.0.2.0/24
+          AvailabilityZoneId: use1-az3
+    
+    NatGateway: #remeber NAT gateway is in public subnet
+      Type: AWS::EC2::NatGateway
+      Properties:
+          SubnetId: !GetAtt MyPubSubnet3.SubnetId
+          AllocationId: !GetAtt MyElasticIP.AllocationId
+      DependsOn: VPCIGConnection
 
+    MyElasticIP: #public ip that is to be attached to the NAT gateway
+      Type: AWS::EC2::EIP
+
+    MyIG:  #internet gateway
+      Type: AWS::EC2::InternetGateway
+      Properties:
+        Tags:
+          - Key: type
+            Value: project
+        
+        
+        
+    VPCIGConnection:    #attach Internet gateway to VPC
+      Type: AWS::EC2::VPCGatewayAttachment
+      Properties:
+        VpcId: !Ref SreejitVPC
+        InternetGatewayId: !Ref MyIG
+
+    
     MyRoute: # create route table
       Type: AWS::EC2::RouteTable
       Properties:
         VpcId: !Ref SreejitVPC
+    
+    AnotherRouteTable: #route table for public subnet
+      Type: AWS::EC2::RouteTable
+      Properties:
+          VpcId: !Ref SreejitVPC
+          
 
     RouteTbAss1:
       Type: AWS::EC2::SubnetRouteTableAssociation
@@ -31,12 +70,34 @@ Resources:
         RouteTableId: !GetAtt MyRoute.RouteTableId
         SubnetId: !GetAtt MyPVTSubnet1.SubnetId
 
-
     RouteTbAss2:
       Type: AWS::EC2::SubnetRouteTableAssociation
       Properties:
         RouteTableId: !GetAtt MyRoute.RouteTableId
         SubnetId: !GetAtt MyPVTSubnet2.SubnetId
+
+    RouetTbAss3:
+      Type: AWS::EC2::SubnetRouteTableAssociation
+      Properties:
+          RouteTableId: !GetAtt AnotherRouteTable.RouteTableId
+          SubnetId: !GetAtt MyPubSubnet3.SubnetId
+
+    RoutetoIG:   #create a route for all outboud ip addresses to internet gateway
+      Type: AWS::EC2::Route
+      Properties:
+        RouteTableId: !Ref AnotherRouteTable
+        DestinationCidrBlock : 0.0.0.0/0
+        GatewayId:
+          !Ref MyIG
+      DependsOn: VPCIGConnection
+  
+    RoutetoNAT:   #create a route for all outboud ip addresses from private subnet to NAT gateway
+      Type: AWS::EC2::Route
+      Properties:
+        RouteTableId: !Ref MyRoute
+        DestinationCidrBlock : 0.0.0.0/0
+        NatGatewayId: !Ref NatGateway
+
       
     RdsSG:
       Type: AWS::EC2::SecurityGroup
@@ -61,35 +122,7 @@ Resources:
           GroupDescription: lambda security group
           GroupName: sglambda
           VpcId: !Ref SreejitVPC
-    
-    VPCendpointSG:
-      Type: AWS::EC2::SecurityGroup
-      Properties:
-          GroupDescription: vpc endpoint security group
-          GroupName: sgvpcendpoint
-          VpcId: !Ref SreejitVPC
-          SecurityGroupIngress:
-            - SourceSecurityGroupId: !Ref LambdaSG
-              IpProtocol: tcp
-              FromPort: 443
-              ToPort: 443 #443 is standard https port which ENI use
-            
-            - SourceSecurityGroupId: !Ref KafkaConnectSG
-              IpProtocol: tcp
-              FromPort: 443
-              ToPort: 443 #443 is standard https port which ENI use
-      
-    GatewayEndpointS3:
-      Type: AWS::EC2::VPCEndpoint
-      Properties:
-        VpcId: !Ref SreejitVPC
-        VpcEndpointType: Gateway
-        ServiceName: com.amazonaws.us-east-1.s3
-        RouteTableIds:
-            - !GetAtt MyRoute.RouteTableId
-
-          
-          
+  
     KafkaSG:
       Type: AWS::EC2::SecurityGroup
       Properties:
@@ -149,19 +182,7 @@ Resources:
           - !Ref MyPVTSubnet2
         DBSubnetGroupDescription: My rds subnets
     
-    VpcEndpointSecretManager:
-      Type: AWS::EC2::VPCEndpoint
-      Properties:
-          VpcId: !Ref SreejitVPC
-          SecurityGroupIds:
-            - !GetAtt VPCendpointSG.Id
 
-          VpcEndpointType: Interface
-          ServiceName: com.amazonaws.us-east-1.secretsmanager
-          SubnetIds:
-              - !GetAtt MyPVTSubnet1.SubnetId
-              - !GetAtt MyPVTSubnet2.SubnetId
-          PrivateDnsEnabled: true
   
     mskconnectIAMRole:
       Type: AWS::IAM::Role
@@ -222,12 +243,6 @@ Outputs:
     Value: !GetAtt LambdaSG.Id
     Export: 
       Name: lambda-sg
-
-  EnISG:
-    Description: eni sg
-    Value: !GetAtt VPCendpointSG.Id
-    Export: 
-      Name: eni-sg
 
   kafkasg:
     Description: kafka sg
