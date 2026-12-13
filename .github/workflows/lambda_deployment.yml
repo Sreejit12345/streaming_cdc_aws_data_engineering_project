@@ -5,10 +5,7 @@
 name: Deploy AWS Lambda
 
 on:
-  workflow_run:
-    workflows: ["infra_deployment"]
-    types:
-      - completed
+  workflow_call:
 
 jobs:
   deploy:
@@ -18,6 +15,8 @@ jobs:
       contents: read  # Required to check out the repository
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -35,4 +34,4 @@ jobs:
 
       - name: Deploy Lambda Function
         run: |
-            aws lambda update-function-code --function-name "produce_events-${{ github.event.workflow_run.head_branch }}" --zip-file fileb://lambda_pkg/deployment_lambda.zip
+            aws lambda update-function-code --function-name "produce_events-${{ github.ref_name }}" --zip-file fileb://lambda_pkg/deployment_lambda.zip

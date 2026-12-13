@@ -2,10 +2,7 @@
 name: Deploy EMR Serverless
 
 on:
-  workflow_run:
-    workflows: ["Deploy Kafka and Kafka Connect"]
-    types:
-      - completed
+  workflow_call:
 
 
 jobs:
@@ -16,6 +13,8 @@ jobs:
       contents: read  # Required to check out the repository
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -28,7 +27,7 @@ jobs:
         run: |
           
           BOOTSTRAP_SERVERS=$(aws cloudformation describe-stacks \
-            --stack-name "kafka-connector-stack-${{ github.event.workflow_run.head_branch }}" \
+            --stack-name "kafka-connector-stack-${{ github.ref_name }}" \
             --query "Stacks[0].Outputs[?OutputKey=='Bootstrapserver'].OutputValue" \
             --output text)
 
@@ -39,7 +38,7 @@ jobs:
         run: |
           
           BUCKET_NAME=$(aws cloudformation describe-stacks \
-            --stack-name "compute-stack-${{ github.event.workflow_run.head_branch }}" \
+            --stack-name "compute-stack-${{ github.ref_name }}" \
             --query "Stacks[0].Outputs[?OutputKey=='S3BucketDataAndCheckpoint'].OutputValue" \
             --output text)
   
@@ -50,7 +49,7 @@ jobs:
         run: |
          
           APP_ID=$(aws cloudformation describe-stacks \
-            --stack-name "compute-stack-${{ github.event.workflow_run.head_branch }}" \
+            --stack-name "compute-stack-${{ github.ref_name }}" \
             --query "Stacks[0].Outputs[?OutputKey=='EMRServerlessApplication'].OutputValue" \
             --output text)
 
@@ -61,7 +60,7 @@ jobs:
         run: |
           
           IAMROLEEMR=$(aws cloudformation describe-stacks \
-            --stack-name "network-stack-${{ github.event.workflow_run.head_branch }}" \
+            --stack-name "network-stack-${{ github.ref_name }}" \
             --query "Stacks[0].Outputs[?OutputKey=='IAMROLEEMR'].OutputValue" \
             --output text)
       
@@ -80,7 +79,7 @@ jobs:
             --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
             --execution-role-arn "${{ steps.get-emr-role.outputs.emr_iam_role }}" \
             --mode "STREAMING" \
-            --name "spark-cdc-deserializer-${{ github.event.workflow_run.head_branch }}" \
+            --name "spark-cdc-deserializer-${{ github.ref_name }}" \
             --job-driver '{
               "sparkSubmit": {
                 "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py",
@@ -91,9 +90,9 @@ jobs:
                   "--topicname",
                   "cdc.ecommerce.orders",
                   "--tablename",
-                  "ecommerce_orders_cdc_raw_${{ github.event.workflow_run.head_branch }}",
+                  "ecommerce_orders_cdc_raw_${{ github.ref_name }}",
                   "--databasename",
-                  "cdc_${{ github.event.workflow_run.head_branch }}",
+                  "cdc_${{ github.ref_name }}",
                   "--bucketname",
                   "${{ steps.get-bucket-name.outputs.bucket_name }}"
                 ]

@@ -14,7 +14,7 @@ permissions:
     contents: read
 
 jobs:
-    build:
+    deploy_infrastructure:
         runs-on: ubuntu-latest
 
         steps:
@@ -45,4 +45,16 @@ jobs:
                 name: compute-stack-${{ github.ref_name }}
                 template: ./src/infra/compute_stack.yml
                 parameter-overrides: 'EnvironmentName=${{ github.ref_name }}'
+
+    deploy_lambda:
+        needs: deploy_infrastructure
+        uses: ./.github/workflows/lambda_deployment.yml
+
+    deploy_kafka:
+        needs: deploy_lambda
+        uses: ./.github/workflows/kafka_deployment.yml
+
+    deploy_emr:
+        needs: deploy_kafka
+        uses: ./.github/workflows/emr_serverless_job_deployment.yml
    
