@@ -61,5 +61,5 @@ jobs:
         with:
             name: kafka-connector-stack-${{ github.ref_name }}
             template: ./src/infra/kafka_connector.yml
-            parameter-overrides: 'EnvironmentName=${{ github.ref_name }} BootstrapServers="${{ steps.get-bootstrap.outputs.bootstrap-servers }}"'
-            
+            parameter-overrides: 'EnvironmentName=${{ github.ref_name }},BootstrapServers="${{ steps.get-bootstrap.outputs.bootstrap-servers }}"'
+          
