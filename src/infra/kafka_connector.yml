@@ -1,5 +1,10 @@
 Parameters:
-    
+  EnvironmentName:
+    Type: String
+    AllowedValues:
+      - dev
+      - main
+
   BootstrapServers:
     Description: bootstrap servers
     Type: String
@@ -42,28 +47,13 @@ Resources:
               "database.port": "3306",
               "include.schema.changes": "true",
               "topic.prefix": "cdc",
-              "schema.history.internal.kafka.topic": "dbhistory.sreejit",
+              "schema.history.internal.kafka.topic": !Sub "dbhistory.${EnvironmentName}",
               "schema.history.internal.producer.security.protocol": "SASL_SSL",
-              "database.hostname": !ImportValue dbhostname,
+              "database.hostname": !ImportValue { "Fn::Sub": "dbhostname-${EnvironmentName}" },
               "database.password": !Sub [
                 '${!secretsmanager:${SecretName}:password}',
-                {
-                  SecretName: !Join [
-                    '-',
-                    [
-                      !Select [0, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
-                      !Select [1, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
-                      !Select [2, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
-                      !Select [3, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
-                      !Select [4, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]],
-                      !Select [5, !Split ['-', !Select [6, !Split [':', !ImportValue dbsecretarn]]]]
-                    ]
-                  ]
-                }
+                { SecretName: !ImportValue { "Fn::Sub": "dbsecretname-${EnvironmentName}" } }
               ],
-              # password can be passed like : database.password=${secretsmanager:dbsecretarn:password} . We dynamically refer the secret arn and extract the name by splitting.
-              # From ARN like `rds!db-c18d7365-a923-4a05-822a-db0b2dce0a2e-XXDPs5` we need to only keep `rds!db-c18d7365-a923-4a05-822a-db0b2dce0a2e`
-              
               "schema.history.internal.producer.sasl.jaas.config": "software.amazon.msk.auth.iam.IAMLoginModule required;",
               "schema.history.internal.consumer.sasl.mechanism": "AWS_MSK_IAM",
               "table.include.list": "ecommerce.orders",
@@ -72,17 +62,17 @@ Resources:
               "schema.history.internal.producer.sasl.mechanism": "AWS_MSK_IAM",
               "schema.history.internal.consumer.security.protocol": "SASL_SSL"
             }
-            ConnectorName: debezium-mysql
+            ConnectorName: !Sub "debezium-mysql-${EnvironmentName}"
             KafkaConnectVersion: 3.9.x
             KafkaCluster: 
               ApacheKafkaCluster:
                 BootstrapServers: !Ref BootstrapServers
                 Vpc:
                   Subnets:
-                    - !ImportValue  subnet1
-                    - !ImportValue  subnet2
+                    - !ImportValue { "Fn::Sub": "subnet1-${EnvironmentName}" }
+                    - !ImportValue { "Fn::Sub": "subnet2-${EnvironmentName}" }
                   SecurityGroups:
-                    - !ImportValue kafka-connect-sg
+                    - !ImportValue { "Fn::Sub": "kafka-connect-sg-${EnvironmentName}" }
             
             KafkaClusterClientAuthentication: 
               AuthenticationType: IAM
@@ -90,16 +80,16 @@ Resources:
               EncryptionType: TLS
             Plugins: 
               - CustomPlugin:
-                  CustomPluginArn: !ImportValue plugin-arn
+                  CustomPluginArn: !ImportValue { "Fn::Sub": "plugin-arn-${EnvironmentName}" }
                   Revision: !Ref PluginRevision
-            ServiceExecutionRoleArn: !ImportValue iam-role-mskconnect
+            ServiceExecutionRoleArn: !ImportValue { "Fn::Sub": "iam-role-mskconnect-${EnvironmentName}" }
             WorkerConfiguration:
               WorkerConfigurationArn: !GetAtt KafkaWorkerConfiguration.WorkerConfigurationArn
               Revision: !GetAtt KafkaWorkerConfiguration.Revision
             LogDelivery:
               WorkerLogDelivery:
                 S3:
-                  Bucket: !Select [5, !Split [":", !ImportValue s3BucketDebezium]] #extract bucket name from arn
+                  Bucket: !ImportValue { "Fn::Sub": "debeziumBucketName-${EnvironmentName}" }
                   Enabled: true
                   Prefix: "/debeziumcdclogs"
 
@@ -108,7 +98,7 @@ Outputs:
     Description: kafka cluster bootstrap servers
     Value: !Ref BootstrapServers
     Export: 
-      Name: kafka-bootstrap-servers
+      Name: !Sub "kafka-bootstrap-servers-${EnvironmentName}"
 
       
 

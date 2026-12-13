@@ -1,9 +1,16 @@
+Parameters:
+  EnvironmentName:
+    Type: String
+    AllowedValues:
+      - dev
+      - main
+
 Resources:
   RdsInstance:
     Type: AWS::RDS::DBInstance
     Properties:
       DBName: ecommerce
-      DBInstanceIdentifier: ecommerce
+      DBInstanceIdentifier: !Sub "ecommerce-${EnvironmentName}"
       EnableIAMDatabaseAuthentication: true
       Engine: mysql
       EngineVersion: 8.4.8
@@ -11,8 +18,9 @@ Resources:
       ManageMasterUserPassword: true
       DBInstanceClass: db.t3.micro
       VPCSecurityGroups:
-        - !ImportValue rds-sg
-      DBSubnetGroupName: !ImportValue rds-subnet-group
+        - Fn::ImportValue: !Sub "rds-sg-${EnvironmentName}"
+      DBSubnetGroupName:
+        Fn::ImportValue: !Sub "rds-subnet-group-${EnvironmentName}"
       AllocatedStorage: 20
       DBParameterGroupName: !Ref RDSParamaterGroup
 
@@ -22,7 +30,7 @@ Resources:
     Properties:
       Family: mysql8.4
       Description: To enable debezium
-      DBParameterGroupName: debezium
+      DBParameterGroupName: !Sub "debezium-${EnvironmentName}"
       Parameters:
         binlog_format: row
     
@@ -30,14 +38,15 @@ Resources:
   MyLambda:
     Type: AWS::Lambda::Function
     Properties:
-      Role: !ImportValue iam-role-lambda
-      FunctionName: produce_events
+      Role:
+        Fn::ImportValue: !Sub "iam-role-lambda-${EnvironmentName}"
+      FunctionName: !Sub "produce_events-${EnvironmentName}"
       VpcConfig:
         SecurityGroupIds:
-           - !ImportValue lambda-sg
+           - Fn::ImportValue: !Sub "lambda-sg-${EnvironmentName}"
         SubnetIds:
-           - !ImportValue subnet1
-           - !ImportValue subnet2
+           - Fn::ImportValue: !Sub "subnet1-${EnvironmentName}"
+           - Fn::ImportValue: !Sub "subnet2-${EnvironmentName}"
       Runtime: python3.14
       Code: 
         ZipFile: | 
@@ -53,35 +62,35 @@ Resources:
   S3BucketDebezium:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: debezium-connector123mysql
+      BucketName: !Sub "debezium-connector123mysql-${AWS::AccountId}-${EnvironmentName}"
   
   S3BucketDataAndCheckpoint:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: cdcdatalake1234
+      BucketName: !Sub "cdcdatalake1234-${AWS::AccountId}-${EnvironmentName}"
   
   MyGlueDatabase:
     Type: AWS::Glue::Database
     Properties:
       DatabaseInput: 
         Description: Database for storing data
-        Name: cdc
+        Name: !Sub "cdc_${EnvironmentName}"
         LocationUri: !Sub "s3://${S3BucketDataAndCheckpoint}/warehouse/"
       CatalogId: !Ref AWS::AccountId
-      DatabaseName: cdc
+      DatabaseName: !Sub "cdc_${EnvironmentName}"
   
   EMRServerlesApplication:
     Type: AWS::EMRServerless::Application
     Properties:
       ReleaseLabel: emr-spark-8.0.0
       Type: Spark
-      Name: emrserverlesssparkkafka
+      Name: !Sub "emrserverlesssparkkafka-${EnvironmentName}"
       NetworkConfiguration:
         SecurityGroupIds:
-          - !ImportValue emrserverlessSg
+          - Fn::ImportValue: !Sub "emrserverlessSg-${EnvironmentName}"
         SubnetIds:
-          - !ImportValue subnet1
-          - !ImportValue subnet2
+          - Fn::ImportValue: !Sub "subnet1-${EnvironmentName}"
+          - Fn::ImportValue: !Sub "subnet2-${EnvironmentName}"
       Architecture: ARM64
       AutoStartConfiguration:
         Enabled: true
@@ -96,12 +105,14 @@ Resources:
   EventBridgeScheduler:
     Type: AWS::Scheduler::Schedule
     Properties:
+      Name: !Sub "produce-events-${EnvironmentName}"
       FlexibleTimeWindow: 
         Mode: 'OFF'
       ScheduleExpression: rate(2 minutes) #remember that cdc debezium connectors auto create topic, and that must happen before the streaming job is submitted through cicd.
       Target: 
         Arn: !GetAtt MyLambda.Arn
-        RoleArn: !ImportValue iam-role-lambda
+        RoleArn:
+          Fn::ImportValue: !Sub "iam-role-lambda-${EnvironmentName}"
 
 
 Outputs:
@@ -109,28 +120,47 @@ Outputs:
     Description: s3 bucket for debezium
     Value: !GetAtt S3BucketDebezium.Arn
     Export: 
-      Name: s3BucketDebezium
+      Name: !Sub "s3BucketDebezium-${EnvironmentName}"
+
+  DebeziumBucketName:
+    Description: name of the Debezium plugin bucket
+    Value: !Ref S3BucketDebezium
+    Export:
+      Name: !Sub "debeziumBucketName-${EnvironmentName}"
   
   DbHostName:
     Description: host name
     Value: !GetAtt RdsInstance.Endpoint.Address
     Export: 
-      Name: dbhostname
+      Name: !Sub "dbhostname-${EnvironmentName}"
   
   DBSecretArn:
     Description: secret arn of rds
     Value: !GetAtt RdsInstance.MasterUserSecret.SecretArn
     Export: 
-      Name: dbsecretarn
+      Name: !Sub "dbsecretarn-${EnvironmentName}"
+
+  DBSecretName:
+    Description: secret name used by the Kafka Connect Secrets Manager config provider
+    Value: !Join
+      - "-"
+      - - !Select [0, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+        - !Select [1, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+        - !Select [2, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+        - !Select [3, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+        - !Select [4, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+        - !Select [5, !Split ["-", !Select [6, !Split [":", !GetAtt RdsInstance.MasterUserSecret.SecretArn]]]]
+    Export:
+      Name: !Sub "dbsecretname-${EnvironmentName}"
 
   S3BucketDataAndCheckpoint:
     Description: s3 bucket to store data and checkpoint
     Value: !Ref S3BucketDataAndCheckpoint
     Export: 
-      Name: dataandcheckpointbucket
+      Name: !Sub "dataandcheckpointbucket-${EnvironmentName}"
 
   EMRServerlessApplication:
     Description: App Id of emr serverless
     Value: !GetAtt EMRServerlesApplication.ApplicationId
     Export: 
-      Name: emrserverless-appid
+      Name: !Sub "emrserverless-appid-${EnvironmentName}"

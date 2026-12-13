@@ -1,3 +1,10 @@
+Parameters:
+  EnvironmentName:
+    Type: String
+    AllowedValues:
+      - dev
+      - main
+
 Resources:
     SreejitVPC:
         Type: AWS::EC2::VPC
@@ -103,7 +110,7 @@ Resources:
       Type: AWS::EC2::SecurityGroup
       Properties:
           GroupDescription: To allow connection into mysql
-          GroupName: sgrds
+          GroupName: !Sub "sgrds-${EnvironmentName}"
           VpcId: !Ref SreejitVPC
           SecurityGroupIngress:
             - SourceSecurityGroupId: !Ref LambdaSG
@@ -120,14 +127,14 @@ Resources:
       Type: AWS::EC2::SecurityGroup
       Properties:
           GroupDescription: lambda security group
-          GroupName: sglambda
+          GroupName: !Sub "sglambda-${EnvironmentName}"
           VpcId: !Ref SreejitVPC
   
     KafkaSG:
       Type: AWS::EC2::SecurityGroup
       Properties:
           GroupDescription: kafka security group
-          GroupName: sgkafka
+          GroupName: !Sub "sgkafka-${EnvironmentName}"
           VpcId: !Ref SreejitVPC
           SecurityGroupIngress:
             - SourceSecurityGroupId: !Ref KafkaConnectSG #kafka connect SG needs inbound access to kafka
@@ -145,14 +152,14 @@ Resources:
       Type: AWS::EC2::SecurityGroup
       Properties:
           GroupDescription: kafka security group
-          GroupName: sgkafkaconnect
+          GroupName: !Sub "sgkafkaconnect-${EnvironmentName}"
           VpcId: !Ref SreejitVPC
     
     EMRServerlessSG:
       Type: AWS::EC2::SecurityGroup
       Properties:
           GroupDescription: emr serverless security group
-          GroupName: sgemrserverless
+          GroupName: !Sub "sgemrserverless-${EnvironmentName}"
           VpcId: !Ref SreejitVPC
     
 
@@ -190,6 +197,7 @@ Resources:
     MySubnetGroup:
       Type: AWS::RDS::DBSubnetGroup
       Properties: 
+        DBSubnetGroupName: !Sub "rds-subnet-group-${EnvironmentName}"
         SubnetIds : 
           - !Ref MyPVTSubnet1
           - !Ref MyPVTSubnet2
@@ -270,64 +278,64 @@ Outputs:
     Description: rds sg
     Value: !GetAtt RdsSG.Id
     Export: 
-      Name: rds-sg
+      Name: !Sub "rds-sg-${EnvironmentName}"
 
   rdgsubnetgroup:
     Description: rds subnet groups
     Value: !Ref MySubnetGroup
     Export: 
-      Name: rds-subnet-group
+      Name: !Sub "rds-subnet-group-${EnvironmentName}"
 
   LambdaSG:
     Description: lambda sg
     Value: !GetAtt LambdaSG.Id
     Export: 
-      Name: lambda-sg
+      Name: !Sub "lambda-sg-${EnvironmentName}"
 
   kafkasg:
     Description: kafka sg
     Value: !GetAtt KafkaSG.Id
     Export: 
-      Name: kafka-sg
+      Name: !Sub "kafka-sg-${EnvironmentName}"
   
   kafkaconnectsg:
     Description: kafka connect sg
     Value: !GetAtt KafkaConnectSG.Id
     Export: 
-      Name: kafka-connect-sg
+      Name: !Sub "kafka-connect-sg-${EnvironmentName}"
 
   imarolelambda:
     Description: lambda iam role
     Value: !GetAtt IAMROLELambda.Arn
     Export: 
-      Name: iam-role-lambda
+      Name: !Sub "iam-role-lambda-${EnvironmentName}"
   
   imarolemskconnect:
     Description: mask connect iam role
     Value: !GetAtt mskconnectIAMRole.Arn
     Export: 
-      Name: iam-role-mskconnect
+      Name: !Sub "iam-role-mskconnect-${EnvironmentName}"
       
   subnetId1:
     Description: subnet1
     Value: !Ref MyPVTSubnet1
     Export: 
-      Name: subnet1
+      Name: !Sub "subnet1-${EnvironmentName}"
   
   subnetId2:
     Description: subnet2
     Value: !Ref MyPVTSubnet2
     Export: 
-      Name: subnet2
+      Name: !Sub "subnet2-${EnvironmentName}"
   
   securityGroupIdEmr:
     Description: SG for emr serverless
     Value: !GetAtt EMRServerlessSG.Id
     Export: 
-      Name: emrserverlessSg
+      Name: !Sub "emrserverlessSg-${EnvironmentName}"
 
   IAMROLEEMR:
     Description: IAM ROLE FOR EMR SERVERLESS
     Value: !GetAtt EmRServerlessIAMRole.Arn
     Export: 
-      Name: emr-iam-role
+      Name: !Sub "emr-iam-role-${EnvironmentName}"

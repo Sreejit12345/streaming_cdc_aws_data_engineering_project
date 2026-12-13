@@ -23,17 +23,29 @@ jobs:
           role-to-assume: arn:aws:iam::468094684048:role/cicd-iam
           aws-region: us-east-1
 
-      - name: Upload debezium jar to s3 # hav secret manager jar+ debezium jar
+      - name: Get Debezium plugin bucket
+        id: get-plugin-bucket
         run: |
-            aws s3 cp ./src/jars/msk-combined-plugin.zip s3://debezium-connector123mysql/debezium/msk-combined-plugin.zip
+          BUCKET_NAME=$(aws cloudformation describe-stacks \
+            --stack-name "compute-stack-${{ github.event.workflow_run.head_branch }}" \
+            --query "Stacks[0].Outputs[?OutputKey=='DebeziumBucketName'].OutputValue" \
+            --output text)
+            
+          echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Debezium jar to S3
+        run: |
+          aws s3 cp ./src/jars/msk-combined-plugin.zip \
+            "s3://${{ steps.get-plugin-bucket.outputs.bucket_name }}/debezium/msk-combined-plugin.zip"
      
 
       - name: Deploy kafka stack to AWS # this only deploys kafka cluster and kafka connect plugin, not connector
         id: deploy-kafka
         uses: aws-actions/aws-cloudformation-github-deploy@v2.0.0
         with:
-            name: kafka-stack-${{ github.ref_name }}
+            name: kafka-stack-${{ github.event.workflow_run.head_branch }}
             template: ./src/infra/kafka.yml
+            parameter-overrides: 'EnvironmentName=${{ github.event.workflow_run.head_branch }}'
   
         # This writes a k,v pair
       - name: Get bootstrap servers # We dont get bootstap servers directly from clkoudformation so we run python script to get it
@@ -48,7 +60,7 @@ jobs:
       - name: deploy stack for kafka connector
         uses: aws-actions/aws-cloudformation-github-deploy@v2.0.0
         with:
-            name: kafka-connector-stack-${{ github.ref_name }}
+            name: kafka-connector-stack-${{ github.event.workflow_run.head_branch }}
             template: ./src/infra/kafka_connector.yml
-            parameter-overrides: 'BootstrapServers="${{ steps.get-bootstrap.outputs.bootstrap-servers }}"'
+            parameter-overrides: 'EnvironmentName=${{ github.event.workflow_run.head_branch }} BootstrapServers="${{ steps.get-bootstrap.outputs.bootstrap-servers }}"'
             

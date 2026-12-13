@@ -1,3 +1,10 @@
+Parameters:
+  EnvironmentName:
+    Type: String
+    AllowedValues:
+      - dev
+      - main
+
 Resources:
 
   KafkaMSKSreejit:
@@ -5,21 +12,21 @@ Resources:
     Properties:
         BrokerNodeGroupInfo: 
           ClientSubnets:
-              - !ImportValue  subnet1
-              - !ImportValue  subnet2
+              - Fn::ImportValue: !Sub "subnet1-${EnvironmentName}"
+              - Fn::ImportValue: !Sub "subnet2-${EnvironmentName}"
           ConnectivityInfo:
             PublicAccess:
               Type: DISABLED  
           InstanceType: kafka.t3.small
           SecurityGroups:
-              - !ImportValue kafka-sg
+              - Fn::ImportValue: !Sub "kafka-sg-${EnvironmentName}"
         ClientAuthentication:
           Sasl:
             Iam:
               Enabled: true
         KafkaVersion: 3.9.x
         NumberOfBrokerNodes: 2
-        ClusterName: kafkaclusterdebezium
+        ClusterName: !Sub "kafkaclusterdebezium-${EnvironmentName}"
         ConfigurationInfo:
           Revision: !GetAtt MskConfiguration.LatestRevision.Revision
           Arn: !GetAtt MskConfiguration.Arn
@@ -28,7 +35,7 @@ Resources:
     Type: "AWS::MSK::Configuration"
     Properties:
       Description: Configuation debezium mysql
-      Name: config1
+      Name: !Sub "config1-${EnvironmentName}"
       KafkaVersionsList: [3.9.x]
       ServerProperties: |
         auto.create.topics.enable=true
@@ -49,11 +56,12 @@ Resources:
   KafkaConnectPlugin:
     Type: AWS::KafkaConnect::CustomPlugin
     Properties:
-      Name: debezium
+      Name: !Sub "debezium-${EnvironmentName}"
       ContentType: ZIP
       Location: 
         S3Location:
-          BucketArn: !ImportValue s3BucketDebezium
+          BucketArn:
+            Fn::ImportValue: !Sub "s3BucketDebezium-${EnvironmentName}"
           FileKey: debezium/msk-combined-plugin.zip
   
   
@@ -63,10 +71,10 @@ Outputs:
     Description: arn of msk kafka cluster
     Value: !GetAtt KafkaMSKSreejit.Arn
     Export: 
-      Name: kafka-arn
+      Name: !Sub "kafka-arn-${EnvironmentName}"
 
   pluginArn:
     Description: arn of plugin
     Value: !GetAtt KafkaConnectPlugin.CustomPluginArn
     Export: 
-      Name: plugin-arn
+      Name: !Sub "plugin-arn-${EnvironmentName}"

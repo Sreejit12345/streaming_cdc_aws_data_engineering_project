@@ -26,38 +26,46 @@ jobs:
       - name: Get bootstrap servers from prev deployed stack #note this uses the key in op not exportname
         id: get-bootstrap-server
         run: |
-            BOOTSTRAP_SERVERS=$(aws cloudformation describe-stacks --stack-name kafka-connector-stack-${{ github.ref_name }} \
+          
+          BOOTSTRAP_SERVERS=$(aws cloudformation describe-stacks \
+            --stack-name "kafka-connector-stack-${{ github.event.workflow_run.head_branch }}" \
             --query "Stacks[0].Outputs[?OutputKey=='Bootstrapserver'].OutputValue" \
             --output text)
 
-            echo "bootstrap_server=$BOOTSTRAP_SERVERS" >> "$GITHUB_OUTPUT"
+          echo "bootstrap_server=$BOOTSTRAP_SERVERS" >> "$GITHUB_OUTPUT"
 
       - name: Get checkpoint and data bucket name from prev deployed stack
         id: get-bucket-name
         run: |
-            BUCKET_NAME=$(aws cloudformation describe-stacks --stack-name compute-stack-${{ github.ref_name }} \
+          
+          BUCKET_NAME=$(aws cloudformation describe-stacks \
+            --stack-name "compute-stack-${{ github.event.workflow_run.head_branch }}" \
             --query "Stacks[0].Outputs[?OutputKey=='S3BucketDataAndCheckpoint'].OutputValue" \
             --output text)
-            
-             echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
+  
+          echo "bucket_name=$BUCKET_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Get application Id for emr serverless application from prev deployed stack
         id: get-emrapp-id
         run: |
-            APP_ID=$(aws cloudformation describe-stacks --stack-name compute-stack-${{ github.ref_name }} \
+         
+          APP_ID=$(aws cloudformation describe-stacks \
+            --stack-name "compute-stack-${{ github.event.workflow_run.head_branch }}" \
             --query "Stacks[0].Outputs[?OutputKey=='EMRServerlessApplication'].OutputValue" \
             --output text)
-            
-             echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
+
+          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
 
       - name: Get EMR execution role from deployed stack
         id: get-emr-role
         run: |
-            IAMROLEEMR=$(aws cloudformation describe-stacks --stack-name network-stack-${{ github.ref_name }} \
+          
+          IAMROLEEMR=$(aws cloudformation describe-stacks \
+            --stack-name "network-stack-${{ github.event.workflow_run.head_branch }}" \
             --query "Stacks[0].Outputs[?OutputKey=='IAMROLEEMR'].OutputValue" \
             --output text)
-            
-             echo "emr_iam_role=$IAMROLEEMR" >> "$GITHUB_OUTPUT"
+      
+          echo "emr_iam_role=$IAMROLEEMR" >> "$GITHUB_OUTPUT"
 
       - name: Upload deserializer code to s3 # This is the entrypoint code
         run: |
@@ -68,26 +76,28 @@ jobs:
       #here we need kafka and msk iam jar which we pass in packages, since we have a NAT gateway, the code fetches jar during runtime, based on the packages parameter.
         run: |
 
-              aws emr-serverless start-job-run \
-              --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
-              --execution-role-arn "${{ steps.get-emr-role.outputs.emr_iam_role }}" \
-              --mode "STREAMING" \
-              --name "spark-cdc-deserializer" \
-              --job-driver '{
-                "sparkSubmit": {
-                  "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py",
-                  "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.2,software.amazon.msk:aws-msk-iam-auth:2.2.0 --conf spark.hadoop.hive.metastore.client.factory.class=com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory",
-                  "entryPointArguments": [
-                    "--bootstrapservers",
-                    "${{ steps.get-bootstrap-server.outputs.bootstrap_server }}",
-                    "--topicname",
-                    "cdc.ecommerce.orders",
-                    "--tablename",
-                    "ecommerce_orders_cdc_raw",
-                    "--bucketname",
-                    "${{ steps.get-bucket-name.outputs.bucket_name }}"
-                  ]
-                      }
-                  }'
+          aws emr-serverless start-job-run \
+            --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
+            --execution-role-arn "${{ steps.get-emr-role.outputs.emr_iam_role }}" \
+            --mode "STREAMING" \
+            --name "spark-cdc-deserializer-${{ github.event.workflow_run.head_branch }}" \
+            --job-driver '{
+              "sparkSubmit": {
+                "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py",
+                "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.2,software.amazon.msk:aws-msk-iam-auth:2.2.0 --conf spark.jars=/usr/share/aws/delta/lib/delta-spark.jar,/usr/share/aws/delta/lib/delta-storage.jar --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog --conf spark.hadoop.hive.metastore.client.factory.class=com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory",
+                "entryPointArguments": [
+                  "--bootstrapservers",
+                  "${{ steps.get-bootstrap-server.outputs.bootstrap_server }}",
+                  "--topicname",
+                  "cdc.ecommerce.orders",
+                  "--tablename",
+                  "ecommerce_orders_cdc_raw_${{ github.event.workflow_run.head_branch }}",
+                  "--databasename",
+                  "cdc_${{ github.event.workflow_run.head_branch }}",
+                  "--bucketname",
+                  "${{ steps.get-bucket-name.outputs.bucket_name }}"
+                ]
+              }
+            }'
 
     

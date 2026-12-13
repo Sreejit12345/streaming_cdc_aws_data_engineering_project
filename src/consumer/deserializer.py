@@ -26,7 +26,9 @@
                     "--topicname",
                     "cdc.ecommerce.orders",
                     "--tablename",
-                    "ecommerce_orders_cdc_raw",
+                    "ecommerce_orders_cdc_raw_${{ github.event.workflow_run.head_branch }}",
+                    "--databasename",
+                    "cdc_${{ github.event.workflow_run.head_branch }}",
                     "--bucketname",
                     "${{ steps.get-bucket-name.outputs.bucket_name }}"
                   ]
@@ -39,6 +41,15 @@ from pyspark.sql import SparkSession
 from pyspark.conf import SparkConf
 from pyspark.sql import functions as F
 import argparse
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--bootstrapservers", required=True)
+parser.add_argument("--topicname", required=True)
+parser.add_argument("--tablename", required=True)
+parser.add_argument("--databasename", required=True)
+parser.add_argument("--bucketname", required=True)
+args = parser.parse_args()
 
 
 conf = SparkConf()
@@ -69,18 +80,12 @@ conf.set(
 )
 
 
-spark=SparkSession.builder.appName("streaming application").config(conf=conf).enableHiveSupport().getOrCreate()
-
-
-parser = argparse.ArgumentParser()
-
-# all these args are passed from cicd github actions while submitting job.
-parser.add_argument("--bootstrapservers",required=True)
-parser.add_argument("--topicname",required=True)
-parser.add_argument("--tablename",required=True)
-parser.add_argument("--bucketname",required=True)
-
-args=parser.parse_args()
+spark = (
+    SparkSession.builder.appName(f"streaming application - {args.databasename}")
+    .config(conf=conf)
+    .enableHiveSupport()
+    .getOrCreate()
+)
 
 #bootstrap_servers="b-1.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098,b-2.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098"
 #topic_name="cdc.ecommerce.orders"
@@ -714,7 +719,7 @@ df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", args.boo
 # Glue database already created by cloudformation as part of infra.
 # generated always as doc: https://docs.databricks.com/aws/en/tables/features/generated-columns
 spark.sql(f"""
-CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`{args.tablename}` (
+CREATE TABLE IF NOT EXISTS `spark_catalog`.`{args.databasename}`.`{args.tablename}` (
     `key` STRING,
     `value` STRING,
     `topic` STRING,
@@ -760,7 +765,7 @@ query = (
         "checkpointLocation",
         f"{checkpoint_location}",
     )
-    .toTable(f"spark_catalog.cdc.{args.tablename}")
+    .toTable(f"spark_catalog.{args.databasename}.{args.tablename}")
 )
 
 query.awaitTermination()
@@ -776,7 +781,7 @@ select *,
 json_extract(value,'$.payload.after') as after,
 json_extract(value,'$.payload.before') as before,
 json_extract(value,'$.payload.op') as delta
-FROM "AwsDataCatalog"."cdc"."ecommerce_orders_cdc_raw"
+FROM "AwsDataCatalog"."cdc_main"."ecommerce_orders_cdc_raw_main"
 )
 select after,before,delta from cte
 

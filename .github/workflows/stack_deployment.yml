@@ -7,6 +7,7 @@ on:
     push:
         branches :
             - 'main'
+            - 'dev'
 
 permissions:
     id-token: write
@@ -35,6 +36,7 @@ jobs:
                 name: network-stack-${{ github.ref_name }}
                 template: ./src/infra/networking_stack.yml
                 capabilities: CAPABILITY_NAMED_IAM
+                parameter-overrides: 'EnvironmentName=${{ github.ref_name }}'
             
 
             - name: Deploy compute stack to AWS
@@ -42,4 +44,5 @@ jobs:
               with:
                 name: compute-stack-${{ github.ref_name }}
                 template: ./src/infra/compute_stack.yml
+                parameter-overrides: 'EnvironmentName=${{ github.ref_name }}'
    
