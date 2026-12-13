@@ -9,7 +9,7 @@
 # https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/metastore-config.html
 
 
-# Since we read from msk kafka we also need some jars these are passed by github actions cicd like this:
+# Since we read from msk kafka usin IAM we also need some jars ,these are passed by github actions cicd like this [packages param]
 # The msk iam and msk jars are pulled during run-time, since we have NAT gateway enabled.
 '''
   aws emr-serverless start-job-run \
@@ -712,7 +712,7 @@ df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", args.boo
 
 
 # Glue database already created by cloudformation as part of infra.
-
+# generated always as doc: https://docs.databricks.com/aws/en/tables/features/generated-columns
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`{args.tablename}` (
     `key` STRING,
@@ -720,9 +720,15 @@ CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`{args.tablename}` (
     `topic` STRING,
     `partition` INT,
     `offset` BIGINT,
-    `timestamp` TIMESTAMP
+    `timestamp` TIMESTAMP,
+    `year` INT GENERATED ALWAYS AS (YEAR(`timestamp`)),
+    `month` INT GENERATED ALWAYS AS (MONTH(`timestamp`)),
+    `day` INT GENERATED ALWAYS AS (DAY(`timestamp`)),
+    `hour` INT GENERATED ALWAYS AS (HOUR(`timestamp`)),
+    `minute` INT GENERATED ALWAYS AS (MINUTE(`timestamp`))
 )
 USING DELTA
+PARTITIONED BY (`year`, `month`, `day`, `hour`, `minute`)
 """) #location is inferred from the glue database URI.
 
 df=df.selectExpr("CAST(value AS STRING) As value","CAST(key AS STRING) as key","topic","partition","offset","timestamp")
