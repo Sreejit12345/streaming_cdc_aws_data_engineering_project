@@ -2,15 +2,14 @@
 
 # This is the raw/bronze layer so we store all attributes as string, in next layer we flatten these out.
 # This helps in case of schema evolution,  this layer never fails.
-# Delta JAR is already present in EMR Serverless, we just need to configure spark catalog to point to glue catalog.
+# Delta JAR is already present in EMR Serverless, we just need to configure spark catalog to point to glue catalog. We also need to specify jar in spark submit.
 
 # https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/metastore-config.html
 #https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/using-delta-lake.html
-# https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/metastore-config.html
-
 
 # Since we read from msk kafka usin IAM we also need some jars ,these are passed by github actions cicd like this [packages param]
 # The msk iam and msk jars are pulled during run-time, since we have NAT gateway enabled.
+
 '''
   aws emr-serverless start-job-run \
               --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
@@ -20,7 +19,7 @@
               --job-driver '{
                 "sparkSubmit": {
                   "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py",
-                  "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.2,software.amazon.msk:aws-msk-iam-auth:2.2.0 --conf spark.hadoop.hive.metastore.client.factory.class=com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory",
+                  "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.2,software.amazon.msk:aws-msk-iam-auth:2.2.0 --conf spark.jars=/usr/share/aws/delta/lib/delta-spark.jar,/usr/share/aws/delta/lib/delta-storage.jar --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog",
                   "entryPointArguments" : [
                     "--bootstrapservers",
                     "${{ steps.get-bootstrap-server.outputs.bootstrap_server }}",
@@ -38,6 +37,7 @@
 
 from pyspark.sql import SparkSession
 from pyspark.conf import SparkConf
+from pyspark.sql import functions as F
 import argparse
 
 
@@ -721,11 +721,11 @@ CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`{args.tablename}` (
     `partition` INT,
     `offset` BIGINT,
     `timestamp` TIMESTAMP,
-    `year` INT GENERATED ALWAYS AS (YEAR(`timestamp`)),
-    `month` INT GENERATED ALWAYS AS (MONTH(`timestamp`)),
-    `day` INT GENERATED ALWAYS AS (DAY(`timestamp`)),
-    `hour` INT GENERATED ALWAYS AS (HOUR(`timestamp`)),
-    `minute` INT GENERATED ALWAYS AS (MINUTE(`timestamp`))
+    `year` INT ,
+    `month` INT ,
+    `day` INT ,
+    `hour` INT ,
+    `minute` INT 
 )
 USING DELTA
 PARTITIONED BY (`year`, `month`, `day`, `hour`, `minute`)
@@ -733,10 +733,25 @@ PARTITIONED BY (`year`, `month`, `day`, `hour`, `minute`)
 
 df=df.selectExpr("CAST(value AS STRING) As value","CAST(key AS STRING) as key","topic","partition","offset","timestamp")
 
+df=df.withColumn("year",F.year(F.to_date(F.col("timestamp"),"yyyy-MM-dd HH:mm:ss.SSS"))).\
+withColumn("month",F.month(F.to_date(F.col("timestamp"),"yyyy-MM-dd HH:mm:ss.SSS"))).\
+withColumn("day",F.day(F.to_date(F.col("timestamp"),"yyyy-MM-dd HH:mm:ss.SSS"))).\
+withColumn("hour",F.hour(F.col("timestamp"))).\
+withColumn("exact_minute",F.minute(F.col("timestamp"))).\
+withColumn("minute",
+           F.when((F.col("exact_minute")>=0) & (F.col("exact_minute")<15),F.lit(0)).\
+            when((F.col("exact_minute")>=15) & (F.col("exact_minute")<30),F.lit(15)).\
+            when((F.col("exact_minute")>=30) & (F.col("exact_minute")<45),F.lit(30)).\
+            otherwise(F.lit(45))
+)
+
+df=df.drop("exact_minute")
 
 # In some cases debezium emits nulls in values with a valid key.
 #  These are tombstone events, for internal tracking and can be ignored. 
 df=df.filter("value is not null")
+
+# This uses default mode. It runs in micro-batch mode as fast as possible—equivalent to processingTime="0 seconds"
 
 query = (
     df.writeStream.format("delta")
@@ -749,3 +764,20 @@ query = (
 )
 
 query.awaitTermination()
+
+
+
+'''
+
+Sample query in athena to see results:
+
+with cte as(
+select *,
+json_extract(value,'$.payload.after') as after,
+json_extract(value,'$.payload.before') as before,
+json_extract(value,'$.payload.op') as delta
+FROM "AwsDataCatalog"."cdc"."ecommerce_orders_cdc_raw"
+)
+select after,before,delta from cte
+
+'''
