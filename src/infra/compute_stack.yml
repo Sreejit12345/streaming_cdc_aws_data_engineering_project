@@ -73,7 +73,7 @@ Resources:
   EMRServerlesApplication:
     Type: AWS::EMRServerless::Application
     Properties:
-      ReleaseLabel: emr-spark-8.0
+      ReleaseLabel: emr-spark-8.0.0
       Type: Spark
       Name: emrserverlesssparkkafka
       NetworkConfiguration:
