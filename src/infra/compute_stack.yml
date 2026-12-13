@@ -55,7 +55,7 @@ Resources:
     Properties:
       BucketName: debezium-connector123mysql
   
-  S3BucketData:
+  S3BucketDataAndCheckpoint:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: cdcdatalake1234
@@ -66,10 +66,34 @@ Resources:
       DatabaseInput: 
         Description: Database for storing data
         Name: cdc
-        LocationUri: !Sub "s3://${S3BucketData}/warehouse/"
+        LocationUri: !Sub "s3://${S3BucketDataAndCheckpoint}/warehouse/"
       CatalogId: !Ref AWS::AccountId
       DatabaseName: cdc
   
+  EMRServerlesApplication:
+    Type: AWS::EMRServerless::Application
+    Properties:
+      ReleaseLabel: emr-spark-8.0
+      Type: Spark
+      Name: emrserverlesssparkkafka
+      NetworkConfiguration:
+        SecurityGroupIds:
+          - !ImportValue emrserverlessSg
+        SubnetIds:
+          - !ImportValue subnet1
+          - !ImportValue subnet2
+      Architecture: ARM64
+      AutoStartConfiguration:
+        Enabled: true
+      AutoStopConfiguration:
+        Enabled: true
+        IdleTimeoutMinutes: 5
+      MaximumCapacity:
+        Cpu: "16 vCPU"
+        Memory: "64 GB"
+        Disk: "500 GB"
+
+
 Outputs:
   DebeziumBucket:
     Description: s3 bucket for debezium
@@ -88,3 +112,15 @@ Outputs:
     Value: !GetAtt RdsInstance.MasterUserSecret.SecretArn
     Export: 
       Name: dbsecretarn
+
+  S3BucketDataAndCheckpoint:
+    Description: s3 bucket to store data and checkpoint
+    Value: !Ref S3BucketDataAndCheckpoint
+    Export: 
+      Name: dataandcheckpointbucket
+
+  EMRServerlessApplication:
+    Description: App Id of emr serverless
+    Value: !GetAtt EMRServerlesApplication.ApplicationId
+    Export: 
+      Name: emrserverless-appid

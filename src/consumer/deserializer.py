@@ -6,9 +6,39 @@
 
 # https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/metastore-config.html
 #https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/using-delta-lake.html
+# https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/metastore-config.html
+
+
+# Since we read from msk kafka we also need some jars these are passed by github actions cicd like this:
+# The msk iam and msk jars are pulled during run-time, since we have NAT gateway enabled.
+'''
+  aws emr-serverless start-job-run \
+              --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
+              --execution-role-arn "${{ steps.get-emr-role.outputs.emr_iam_role }}" \
+              --mode "STREAMING" \
+              --name "spark-cdc-deserializer" \
+              --job-driver '{
+                "sparkSubmit": {
+                  "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py",
+                  "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --packages org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.2,software.amazon.msk:aws-msk-iam-auth:2.2.0 --conf spark.hadoop.hive.metastore.client.factory.class=com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory",
+                  "entryPointArguments" : [
+                    "--bootstrapservers",
+                    "${{ steps.get-bootstrap-server.outputs.bootstrap_server }}",
+                    "--topicname",
+                    "cdc.ecommerce.orders",
+                    "--tablename",
+                    "ecommerce_orders_cdc_raw",
+                    "--bucketname",
+                    "${{ steps.get-bucket-name.outputs.bucket_name }}"
+                  ]
+                      }
+                  }'
+'''
+
 
 from pyspark.sql import SparkSession
 from pyspark.conf import SparkConf
+import argparse
 
 
 conf = SparkConf()
@@ -31,6 +61,7 @@ conf.set(
     'org.apache.spark.sql.delta.storage.S3SingleDriverLogStore'
 )
 
+# This also sets glue catalog as hive metastore.
 conf.set("spark.sql.catalogImplementation", "hive")
 conf.set(
     'spark.hadoop.hive.metastore.client.factory.class',
@@ -38,14 +69,27 @@ conf.set(
 )
 
 
-spark=SparkSession.builder.appName("abc").config(conf=conf).getOrCreate()
+spark=SparkSession.builder.appName("streaming application").config(conf=conf).enableHiveSupport().getOrCreate()
 
 
-bootstrap_servers="b-1.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098,b-2.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098"
-topic_name="cdc.ecommerce.orders"
+parser = argparse.ArgumentParser()
 
+# all these args are passed from cicd github actions while submitting job.
+parser.add_argument("--bootstrapservers",required=True)
+parser.add_argument("--topicname",required=True)
+parser.add_argument("--tablename",required=True)
+parser.add_argument("--bucketname",required=True)
 
-df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", bootstrap_servers).option("subscribe", topic_name)\
+args=parser.parse_args()
+
+#bootstrap_servers="b-1.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098,b-2.kafkaclusterdebezium.i3pstz.c7.kafka.us-east-1.amazonaws.com:9098"
+#topic_name="cdc.ecommerce.orders"
+#table_name="ecommerce_orders_cdc_raw"
+#bucket_name=""
+
+checkpoint_location=f's3://{args.bucketname}/checkpoints/{args.tablename}'
+
+df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", args.bootstrapservers).option("subscribe", args.topicname)\
 .option("startingOffsets", "earliest")\
 .option("kafka.security.protocol","SASL_SSL")\
 .option("kafka.sasl.mechanism","AWS_MSK_IAM")\
@@ -57,7 +101,8 @@ df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", bootstra
 # The key/value is encoded and we to cast to string to decode it to json. In cdc connector we mentioned
 #         key.converter=org.apache.kafka.connect.json.JsonConverter
 #          value.converter=org.apache.kafka.connect.json.JsonConverter
-# So it does se-de using json.
+
+# So it does ser-de using json.
 
 
 
@@ -664,10 +709,12 @@ df = spark.readStream.format("kafka").option("kafka.bootstrap.servers", bootstra
 
 '''
 
+
+
 # Glue database already created by cloudformation as part of infra.
 
-spark.sql("""
-CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`ecommerce_orders_cdc_raw` (
+spark.sql(f"""
+CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`{args.tablename}` (
     `key` STRING,
     `value` STRING,
     `topic` STRING,
@@ -676,19 +723,23 @@ CREATE TABLE IF NOT EXISTS `spark_catalog`.`cdc`.`ecommerce_orders_cdc_raw` (
     `timestamp` TIMESTAMP
 )
 USING DELTA
-""")
+""") #location is inferred from the glue database URI.
 
 df=df.selectExpr("CAST(value AS STRING) As value","CAST(key AS STRING) as key","topic","partition","offset","timestamp")
 
+
+# In some cases debezium emits nulls in values with a valid key.
+#  These are tombstone events, for internal tracking and can be ignored. 
+df=df.filter("value is not null")
 
 query = (
     df.writeStream.format("delta")
     .outputMode("append")
     .option(
         "checkpointLocation",
-        "s3://arshisreejitlove/cehckpoint",
+        f"{checkpoint_location}",
     )
-    .toTable("spark_catalog.cdc.ecommerce_orders_cdc_raw")
+    .toTable(f"spark_catalog.cdc.{args.tablename}")
 )
 
 query.awaitTermination()

@@ -102,4 +102,14 @@ Resources:
                   Bucket: !Select [5, !Split [":", !ImportValue s3BucketDebezium]] #extract bucket name from arn
                   Enabled: true
                   Prefix: "/debeziumcdclogs"
-        
+
+Outputs:
+  Bootstrapserver:
+    Description: kafka cluster bootstrap servers
+    Value: !Ref BootstrapServers
+    Export: 
+      Name: kafka-bootstrap-servers
+
+      
+
+  
