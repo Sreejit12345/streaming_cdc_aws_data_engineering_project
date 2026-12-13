@@ -93,6 +93,16 @@ Resources:
         Memory: "64 GB"
         Disk: "500 GB"
 
+  EventBridgeScheduler:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      FlexibleTimeWindow: 
+        Mode: 'OFF'
+      ScheduleExpression: rate(2 minutes) #remember that cdc debezium connectors auto create topic, and that must happen before the streaming job is submitted through cicd.
+      Target: 
+        Arn: !GetAtt MyLambda.Arn
+        RoleArn: !ImportValue iam-role-lambda
+
 
 Outputs:
   DebeziumBucket:

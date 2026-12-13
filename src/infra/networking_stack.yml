@@ -166,6 +166,7 @@ Resources:
               Principal:
                 Service: 
                   - "lambda.amazonaws.com"
+                  - "scheduler.amazonaws.com" #event bridge scheduler also assumes this role to invoke lambda
               Action: 
                 - "sts:AssumeRole"
         ManagedPolicyArns: 
