@@ -81,7 +81,7 @@ conf.set(
 
 
 spark = (
-    SparkSession.builder.appName(f"streaming application - {args.databasename}")
+    SparkSession.builder.appName(f"raw - {args.databasename}")
     .config(conf=conf)
     .enableHiveSupport()
     .getOrCreate()

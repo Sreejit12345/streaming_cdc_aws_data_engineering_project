@@ -66,12 +66,13 @@ jobs:
       
           echo "emr_iam_role=$IAMROLEEMR" >> "$GITHUB_OUTPUT"
 
-      - name: Upload deserializer code to s3 # This is the entrypoint code
+      - name: Upload deserializer code and schema config to s3 # This is the entrypoint code
         run: |
             aws s3 cp ./src/consumer/deserializer.py s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer.py
-
+            aws s3 cp ./src/consumer/deserializer_flattening.py s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer_flattening.py
+            aws s3 cp ./src/consumer/schema_bronze.py s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/schema_bronze.py
     
-      - name: Submit emr serverless JOB for ecom orders
+      - name: Submit RAW emr serverless JOB for ecom orders
       #here we need kafka and msk iam jar which we pass in packages, since we have a NAT gateway, the code fetches jar during runtime, based on the packages parameter.
         run: |
 
@@ -99,4 +100,30 @@ jobs:
               }
             }'
 
-    
+      - name: Wait for 5 minutes
+        run: sleep 300s
+
+      - name: Submit BRONZE emr serverless JOB for ecom orders
+        run: |  
+
+            aws emr-serverless start-job-run \
+              --application-id "${{ steps.get-emrapp-id.outputs.app_id }}" \
+              --execution-role-arn "${{ steps.get-emr-role.outputs.emr_iam_role }}" \
+              --mode "STREAMING" \
+              --name "spark-cdc-deserializer-${{ github.ref_name }}" \
+              --job-driver '{
+                "sparkSubmit": {
+                  "entryPoint": "s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/deserializer_flattening.py",
+                  "sparkSubmitParameters": "--conf spark.executor.cores=2 --conf spark.executor.memory=5g --conf spark.driver.cores=2 --conf spark.driver.memory=5g --conf spark.executor.instances=5 --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog --conf spark.hadoop.hive.metastore.client.factory.class=com.amazonaws.glue.catalog.metastore.AWSGlueDataCatalogHiveClientFactory --conf spark.submit.pyFiles=s3://${{ steps.get-bucket-name.outputs.bucket_name }}/source_code/schema_bronze.py",
+                  "entryPointArguments": [
+                    "--srctablename",
+                    "ecommerce_orders_cdc_raw_${{ github.ref_name }}",
+                    "--tgttablename",
+                    "ecommerce_orders_cdc_bronze_${{ github.ref_name }}",
+                    "--databasename",
+                    "cdc_${{ github.ref_name }}",
+                    "--bucketname",
+                    "${{ steps.get-bucket-name.outputs.bucket_name }}"
+                  ]
+                }
+              }'
