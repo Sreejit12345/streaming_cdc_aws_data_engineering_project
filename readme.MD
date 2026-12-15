@@ -2,7 +2,7 @@
 
 This project provisions the AWS resources for a real-time MySQL change data capture (CDC) workload and deploys the application(infra + code) through GitHub Actions.
 
-A scheduled Lambda function generates sample inserts, updates, and deletes in an Amazon RDS for MySQL database. Debezium, running on Amazon MSK Connect, captures changes from the sql table and publishes them to Amazon MSK. Two EMR Serverless spark structired streaming jobs write the raw events and a flattened, query-ready representation to Delta tables in S3, registered in the AWS Glue Data Catalog.
+A scheduled Lambda function generates sample inserts, updates, and deletes into an Amazon RDS for MySQL database. Debezium, running on Amazon MSK Connect, captures changes from the sql table and publishes them to Amazon MSK. Two EMR Serverless spark structired streaming jobs write the raw events and a flattened, query-ready representation to Delta tables in S3, registered in the AWS Glue Data Catalog.
 
 ## What it does
 
@@ -47,7 +47,7 @@ flowchart LR
     SECRET -. "Database username/password" .-> LAMBDA
     SECRET -. "Database username/password" .-> CONNECT
     RDS -->|"MySQL CDC/binlog"| CONNECT
-    CONNECT -->|"TLS + IAM authentication"| MSK
+    CONNECT -->|"IAM authentication"| MSK
     MSK -->|"Kafka stream + IAM authentication"| RAW
     RAW --> RAW_TABLE --> FLAT --> BRONZE
     RAW -. "Downloads Kafka and MSK IAM JARs at startup" .-> NAT
@@ -59,10 +59,9 @@ flowchart LR
 - `.github/workflows/` — The push-triggered deployment orchestrator and reusable workflows for Lambda, MSK/MSK Connect, and EMR Serverless.
 - `src/infra/` — CloudFormation templates for the account-level GitHub Actions role, VPC networking, compute resources, MSK, and its Debezium connector.
 - `src/producer/` — The Lambda producer that creates the sample orders table and generates random inserts, updates, and deletes, plus its dependency list.
-- `src/consumer/` — `deserializer.py` streams Kafka events into the raw Delta table; `deserializer_flattening.py` parses raw Debezium events into the query-oriented table, using `schema_bronze.py` for table schemas. `test.py` contains local parsing test data.
-- `src/deployment_scripts/` — Deployment helper that discovers MSK bootstrap servers from the cluster ARN so the connector can be configured.
+- `src/consumer/` — `deserializer.py` streams Kafka events into the raw Delta table; `deserializer_flattening.py` parses raw Debezium events into the query-oriented table. The EMR workflow uploads `schema_bronze.py` to S3 and passes its S3 URI through `spark.submit.pyFiles`, making the schema module importable by the flattening job. `test.py` contains local parsing test data.
+- `src/deployment_scripts/` — Deployment helper that gets the MSK bootstrap servers from the kafka cluster ARN so the connector can be configured.
 - `src/jars/` — Debezium MSK Connect plugin archive, uploaded to S3 and referenced by the Kafka CloudFormation template.
-- `readme.MD` — Project overview, architecture diagrams, infrastructure, and deployment instructions.
 
 ## Resource map
 
@@ -70,7 +69,7 @@ The CloudFormation templates create the following resources. The account-level s
 
 | Template | Resources created |
 | --- | --- |
-| [`setup.yml`](src/infra/setup.yml) | Account-level `cicd-iam` role trusted by GitHub OIDC. |
+| [`setup.yml`](src/infra/setup.yml) | Account-level  not env level `cicd-iam` role trusted by GitHub OIDC. |
 | [`networking_stack.yml`](src/infra/networking_stack.yml) | VPC, two private subnets, one public subnet, internet and NAT gateways, route tables, security groups, an RDS subnet group, and IAM roles for Lambda, MSK Connect, and EMR Serverless. |
 | [`compute_stack.yml`](src/infra/compute_stack.yml) | RDS MySQL and its Debezium parameter group; Lambda function and EventBridge schedule; Debezium and data/checkpoint S3 buckets; Glue database; EMR Serverless application. RDS manages its master secret in Secrets Manager. |
 | [`kafka.yml`](src/infra/kafka.yml) | Private MSK cluster, broker configuration, and Debezium custom plugin. |
@@ -122,7 +121,7 @@ The security groups allow the required service-to-service connections:
 
 ### Database and Kafka authentication
 
-Debezium connects to RDS using a database username and password retrieved from Secrets Manager. It uses these credentials to maintain its MySQL connection and capture the binlog. Kafka uses IAM authentication: MSK Connect and the Spark jobs authenticate with `AWS_MSK_IAM` over TLS.
+Debezium connects to RDS using a database username and password retrieved from Secrets Manager. It uses these credentials to maintain its MySQL connection and capture the binlog. Kafka uses IAM authentication: MSK Connect and the Spark jobs authenticate with `AWS_MSK_IAM`.
 
 ```mermaid
 flowchart LR
@@ -158,20 +157,18 @@ flowchart LR
 This setup assumes:
 
 - One AWS account is used for the environments.
-- Resources are deployed in 1 region for all the environments.
+- This project and all environments are deployed in the US East (N. Virginia) region (`us-east-1`).
 - The GitHub Actions OIDC identity provider is configured in AWS before running the deployment.
 - The supported deployment branches are `dev` and `main`.
-- The CDC source table is `ecommerce.orders`, and gets created from the lambda.
 
 The workflows do not deploy feature or bug-fix branches. The `main` branch is the production-like environment in this repository; there is no branch named `prod` configured.
 
 ## Naming conventions
 
-1. Environment stack names use the pattern `<stack-name>-<branchName>`, for example `network-stack-dev` and `compute-stack-main`.
-2. Environment-specific resource names include the branch-derived environment suffix, such as `produce_events-dev` and `kafkaclusterdebezium-main`.
-3. The Glue database uses the name `cdc_<environment>`.
-4. S3 bucket names include the AWS account ID and environment suffix.
-5. The `setup.yml` stack creates an account-level role and is not deployed once per environment, but once per aws account.
+1. Environment stack names follow `<stack-name>-<env>`, where `<env>` is the deployment branch, such as `network-stack-dev` or `compute-stack-main`.
+2. Resources explicitly named in CloudFormation include the environment suffix, generally as `<resource-name>-<env>`. Examples include `ecommerce-dev`, `produce_events-dev`, and `kafkaclusterdebezium-main`.
+3. Some resource names have template-specific formats: the Glue database is `cdc_<env>`, and S3 bucket names include both the AWS account ID and environment.
+4. `setup.yml` and its `cicd-iam` role are account-specific and environment-independent. Deploy them once per AWS account and reuse the role across environments.
 
 ## How to use it
 
