@@ -14,7 +14,7 @@ ecommerce_orders_cdc_raw_schema=StructType([
     StructField("payment_method", StringType(), nullable=True),
     StructField("shipping_city", StringType(), nullable=True),
     StructField("status", StringType(), nullable=True),
-    StructField("order_date", DateType(), nullable=True),
+    StructField("order_date", StringType(), nullable=True),
     StructField("create_ts", TimestampType(), nullable=True),
     StructField("update_ts", TimestampType(), nullable=True),
 ])

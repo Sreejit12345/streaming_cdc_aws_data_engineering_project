@@ -140,8 +140,16 @@ idf=idf.withColumn("data",
                    otherwise(F.lit(None))
                    )
 
-idf=idf.select("topic","partition","offset","timestamp","year","month","day","hour","minute","op","delta_type","data.*") # select columns from struct
+idf=idf.select("topic","partition","offset","timestamp","year","month","day","hour","minute"," op","delta_type","data.*") # select columns from struct
 
+idf=idf.withColumn(
+    "order_date",
+    F.date_format(
+        F.date_add(F.lit("1970-01-01").cast("date"), F.col("order_date").cast("int")),
+        "yyyy-MM-dd",
+    ),
+)
+#debezium has dates formatted as number of days from 1970-01-01 so we add the int to 1970-01-01, to get actual date
 
 
 # Glue database already created by cloudformation as part of infra.
