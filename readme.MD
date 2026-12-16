@@ -69,7 +69,7 @@ The CloudFormation templates create the following resources. The account-level s
 
 | Template | Resources created |
 | --- | --- |
-| [`setup.yml`](src/infra/setup.yml) | Account-level  not env level `cicd-iam` role trusted by GitHub OIDC. |
+| [`setup.yml`](src/infra/setup.yml) | Account-level, environment-independent `cicd-iam` role. Its OIDC trust includes the original repository subject and any branch of the configured GitHub repository. |
 | [`networking_stack.yml`](src/infra/networking_stack.yml) | VPC, two private subnets, one public subnet, internet and NAT gateways, route tables, security groups, an RDS subnet group, and IAM roles for Lambda, MSK Connect, and EMR Serverless. |
 | [`compute_stack.yml`](src/infra/compute_stack.yml) | RDS MySQL and its Debezium parameter group; Lambda function and EventBridge schedule; Debezium and data/checkpoint S3 buckets; Glue database; EMR Serverless application. RDS manages its master secret in Secrets Manager. |
 | [`kafka.yml`](src/infra/kafka.yml) | Private MSK cluster, broker configuration, and Debezium custom plugin. |
@@ -157,6 +157,7 @@ flowchart LR
 This setup assumes:
 
 - One AWS account is used for the environments.
+- This setup targets the standard AWS commercial partition (`aws`), not AWS GovCloud (`aws-us-gov`) or AWS China (`aws-cn`).
 - This project and all environments are deployed in the US East (N. Virginia) region (`us-east-1`).
 - The GitHub Actions OIDC identity provider is configured in AWS before running the deployment.
 - The supported deployment branches are `dev` and `main`.
@@ -172,22 +173,34 @@ The workflows do not deploy feature or bug-fix branches. The `main` branch is th
 
 ## How to use it
 
-### 1. Set up GitHub OIDC in AWS
+To deploy this project into your own AWS account, fork this repository and run the workflows from your fork. Each fork owner configures the OIDC role ARN in their repository settings; the upstream repository does not need to store your account details.
 
-Configure the GitHub Actions OIDC identity provider in the target AWS account and allow this repository's workflows to assume the deployment role.
+### 1. Set up GitHub OIDC in your AWS account
 
-References:
+Create the GitHub Actions OIDC identity provider in your AWS account if it does not already exist:
 
-- [AWS IAM: Create an OIDC identity provider](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html#manage-oidc-provider-console)
-- [GitHub Actions: Configure OpenID Connect in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+- Provider URL: `https://token.actions.githubusercontent.com`
+- Audience: `sts.amazonaws.com`
+
+See [AWS IAM: Create an OIDC identity provider](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html#manage-oidc-provider-console) and [GitHub's AWS OIDC guide](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).
 
 ### 2. Create the account-level deployment role
 
-Run [`setup.yml`](src/infra/setup.yml) manually through CloudFormation once per AWS account. It creates the `cicd-iam` role used by GitHub Actions. Later environment deployments reuse this role.
+Deploy [`setup.yml`](src/infra/setup.yml) manually through CloudFormation once in your AWS account. Set `GitHubRepository` to the repository identifier from the GitHub OIDC `sub` claim, omitting the leading `repo:` and the branch suffix. For example, if the claim starts with `repo:Sreejit12345@104053831/streaming_cdc_aws_data_engineering_project@1483857824:`, use `Sreejit12345@104053831/streaming_cdc_aws_data_engineering_project@1483857824`. The configured repository pattern allows all branches. Find this under repository > Actions > OIDC.
 
-### 3. Trigger an environment deployment
+### 3. Configure your fork's Actions variables
 
-Push a commit to `dev` or `main`. The [`stack_deployment.yml`](.github/workflows/stack_deployment.yml) workflow deploys the environment automatically.
+In your fork, open **Settings → Secrets and variables → Actions → Variables** and add this variable:
+
+| Variable | Value |
+| --- | --- |
+| `AWS_ROLE_ARN` | The `cicd-iam` role ARN from the CloudFormation stack's `redshiftIAMRoleArn` output. |
+
+The deployment workflows use `us-east-1` as a hardcoded region. The networking template currently uses availability zone IDs from this region.
+
+### 4. Trigger an environment deployment
+
+Push a commit to `dev` or `main` in your fork. The [`stack_deployment.yml`](.github/workflows/stack_deployment.yml) workflow deploys the environment and calls the Lambda, Kafka, and EMR workflows in order.
 
 ## GitHub Actions pipelines
 
@@ -200,12 +213,14 @@ Push a commit to `dev` or `main`. The [`stack_deployment.yml`](.github/workflows
 
 The deployment sequence is:
 
-1. Configure GitHub OIDC and run `setup.yml` once for the AWS account.
-2. Push a commit to `dev` or `main`.
-3. Deploy the networking and compute CloudFormation stacks.
-4. Deploy the Lambda producer code.
-5. Upload the Debezium plugin, then deploy the MSK cluster and MSK Connect connector.
-6. Upload the Spark scripts and submit the raw and flattening EMR Serverless jobs.
+1. Fork the repository and configure GitHub OIDC in your AWS account.
+2. Deploy `setup.yml` with your fork's `OWNER/REPOSITORY`.
+3. Add `AWS_ROLE_ARN` to your fork's Actions variables. The workflows use the hardcoded region `us-east-1`.
+4. Push a commit to `dev` or `main`.
+5. Deploy the networking and compute CloudFormation stacks.
+6. Deploy the Lambda producer code.
+7. Upload the Debezium plugin, then deploy the MSK cluster and MSK Connect connector.
+8. Upload the Spark scripts and submit the raw and flattening EMR Serverless jobs.
 
 The order matters because each stage consumes resources or outputs created by earlier stages.
 
